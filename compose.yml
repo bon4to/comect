@@ -1,0 +1,9 @@
+services:
+  connect:
+    build: ./server
+    ports:
+      - "8080:8080"
+    environment:
+      CONNECT_TOKEN: ${CONNECT_TOKEN:?set CONNECT_TOKEN, e.g. openssl rand -hex 24}
+      CONNECT_COUNTRY: ${CONNECT_COUNTRY:-us}
+    restart: unless-stopped
