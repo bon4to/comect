@@ -15,14 +15,15 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Connect/Info.plist
       properties:
-        CFBundleDisplayName: Connect
+        CFBundleDisplayName: Comect
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        NSAppleMusicUsageDescription: Connect controls the Music app for your web remote.
-        NSLocalNetworkUsageDescription: Connect reaches your self-hosted server on this network.
+        NSAppleMusicUsageDescription: Comect controls the Music app for your web remote.
+        NSLocalNetworkUsageDescription: Comect reaches your self-hosted server on this network.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

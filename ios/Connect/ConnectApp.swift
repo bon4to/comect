@@ -39,7 +39,7 @@ struct ContentView: View {
                     Text("Keep this app open in the background. It plays silent audio so iOS doesn't suspend it.")
                 }
             }
-            .navigationTitle("Connect")
+            .navigationTitle("Comect")
         }
         .onAppear {
             // reconnect after the app is relaunched

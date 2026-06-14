@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Connect</string>
+	<string>Comect</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -26,9 +26,9 @@
 		<true/>
 	</dict>
 	<key>NSAppleMusicUsageDescription</key>
-	<string>Connect controls the Music app for your web remote.</string>
+	<string>Comect controls the Music app for your web remote.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connect reaches your self-hosted server on this network.</string>
+	<string>Comect reaches your self-hosted server on this network.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

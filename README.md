@@ -1,6 +1,6 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# connect
+# Comect
 
 Control the Music app on your iPhone from any browser, like Spotify Connect for Apple Music. Self-hosted.
 

@@ -7,12 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		43B8CC12D4532471526C886B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 677D6A279DDF1F5597C86869 /* Assets.xcassets */; };
 		8E30DFB34B749421E79F5C8F /* ConnectApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66BF082FA25539851FA057B /* ConnectApp.swift */; };
 		97782ABB190301125FE0A7F4 /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 274DB57DCB600AA6018296BB /* Bridge.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		274DB57DCB600AA6018296BB /* Bridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bridge.swift; sourceTree = "<group>"; };
+		677D6A279DDF1F5597C86869 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6C974549391B2CE1125AA94E /* Connect.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Connect.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AF8A9269A43BD2975D7D4708 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E66BF082FA25539851FA057B /* ConnectApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectApp.swift; sourceTree = "<group>"; };
@@ -38,6 +40,7 @@
 		CB61B87C08C47C9B24E273DF /* Connect */ = {
 			isa = PBXGroup;
 			children = (
+				677D6A279DDF1F5597C86869 /* Assets.xcassets */,
 				274DB57DCB600AA6018296BB /* Bridge.swift */,
 				E66BF082FA25539851FA057B /* ConnectApp.swift */,
 				AF8A9269A43BD2975D7D4708 /* Info.plist */,
@@ -53,6 +56,7 @@
 			buildConfigurationList = 0321F397FFB6738E4D73DB2C /* Build configuration list for PBXNativeTarget "Connect" */;
 			buildPhases = (
 				B0A98DCC41B86D94413BA492 /* Sources */,
+				B3E994829DA309ABD7FB4461 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -97,6 +101,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B3E994829DA309ABD7FB4461 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				43B8CC12D4532471526C886B /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		B0A98DCC41B86D94413BA492 /* Sources */ = {

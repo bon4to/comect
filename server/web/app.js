@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 
 let token = localStorage.getItem("connectToken");
 if (!token) {
-  token = prompt("Connect token") || "";
+  token = prompt("Comect token") || "";
   localStorage.setItem("connectToken", token);
 }
 
