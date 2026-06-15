@@ -39,7 +39,7 @@ Away from home: reach the server through [Tailscale](https://tailscale.com) rath
 Needs Xcode and an Apple ID (free works, but the app must be reinstalled every 7 days).
 
 1. `cd ios && xcodegen generate` (`brew install xcodegen`), then open `Connect.xcodeproj`
-2. Target **Connect** → Signing & Capabilities: pick your team, change the bundle ID if it is taken
+2. Target **Connect** → Signing & Capabilities: pick your team, set your own team and bundle ID
 3. Run on your iPhone, allow Apple Music access
 4. Enter the server URL (`http://<server-ip>:8080`) and token, tap Connect
 
