@@ -4,6 +4,11 @@
 
 Control the Music app on your iPhone from any browser, like Spotify Connect for Apple Music. Self-hosted.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/remote-dark.png">
+  <img src="assets/screenshots/remote-light.png" width="480" alt="Web remote: now playing, playback controls and Apple Music search results">
+</picture>
+
 ```
 iPhone app ──WebSocket──▶ server (Go, Docker) ◀──WebSocket── browser
 drives Music.app           relay + web remote                remote
