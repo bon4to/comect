@@ -239,6 +239,11 @@ func TestCatalog(t *testing.T) {
 				 "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/b.jpg/100x100bb.jpg"},
 				{"wrapperType":"track","artistId":909253,"collectionId":1440857781,"trackId":1440857786,"artistName":"Jack Johnson",
 				 "collectionName":"In Between Dreams","trackName":"Better Together","trackNumber":1,"trackTimeMillis":207679}]}`))
+		case r.URL.Query().Get("id") == "3296287" || r.URL.Query().Get("id") == "909253":
+			// an artist: its header, then a song in the lookup's own order
+			_, _ = w.Write([]byte(`{"results":[
+				{"wrapperType":"artist","artistId":` + r.URL.Query().Get("id") + `,"artistName":"` + map[string]string{"3296287": "Queen", "909253": "Jack Johnson"}[r.URL.Query().Get("id")] + `","primaryGenreName":"Rock"},
+				{"wrapperType":"track","artistId":` + r.URL.Query().Get("id") + `,"collectionId":7,"trackId":8,"artistName":"Live","collectionName":"Live","trackName":"A Live Cut"}]}`))
 		default:
 			_, _ = w.Write([]byte(`{"resultCount":0,"results":[]}`))
 		}
@@ -317,6 +322,22 @@ func TestCatalog(t *testing.T) {
 	if p.Name != "In Between Dreams" || p.Artist != "Jack Johnson" || p.ArtistID != "909253" || p.Year != 2005 || p.Genre != "Rock" ||
 		len(p.Songs) != 1 || p.Songs[0].ID != "1440857786" || p.Songs[0].Track != 1 || p.Songs[0].Duration != 207.679 {
 		t.Fatalf("lookup: %+v", p)
+	}
+	// an artist's songs come from search, in its order, kept to the artist's own
+	var queen page
+	if code := get("/api/lookup?id=3296287", "secret", &queen); code != http.StatusOK {
+		t.Fatalf("artist lookup: %d", code)
+	}
+	if c := called(); !strings.Contains(c[len(c)-1], "attribute=artistTerm") || !strings.Contains(c[len(c)-1], "term=Queen") {
+		t.Fatalf("artist lookup should search the artist's songs, made %v", c)
+	}
+	if queen.Name != "Queen" || len(queen.Songs) != 1 || queen.Songs[0].Title != "Bohemian Rhapsody" {
+		t.Fatalf("artist lookup: %+v", queen)
+	}
+	// none of its songs in the search: the lookup's stay
+	var jack page
+	if code := get("/api/lookup?id=909253", "secret", &jack); code != http.StatusOK || len(jack.Songs) != 1 || jack.Songs[0].Title != "A Live Cut" {
+		t.Fatalf("artist lookup without search hits: %d %+v", code, jack)
 	}
 	if code := get("/api/lookup?id=42", "secret", nil); code != http.StatusNotFound {
 		t.Fatalf("lookup of an unknown ID: want 404, got %d", code)

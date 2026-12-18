@@ -390,7 +390,26 @@ func lookup(w http.ResponseWriter, r *http.Request, country string) {
 		http.Error(w, "not in the catalog", http.StatusNotFound)
 		return
 	}
+	// An artist's lookup lists its songs in no useful order (live cuts and remixes first); search ranks them by
+	// popularity, so its top songs come from a search for its name, kept to its own. The lookup's stay if that fails.
+	if head := results[0]; head.Wrapper == "artist" {
+		found, err := ask(r.Context(), "search", url.Values{"term": {head.Artist}, "entity": {"song"}, "attribute": {"artistTerm"}, "limit": {"100"}, "country": {country}})
+		if top := songsBy(found, head.ArtistID, 50); err == nil && len(top) > 0 {
+			p.Songs = top
+		}
+	}
 	reply(w, p)
+}
+
+// songsBy keeps up to n of one artist's own songs, in the order given.
+func songsBy(results []result, artist int64, n int) []song {
+	out := []song{}
+	for _, r := range results {
+		if r.Wrapper == "track" && r.ArtistID == artist && len(out) < n {
+			out = append(out, songOf(r))
+		}
+	}
+	return out
 }
 
 // replayed lists the phone messages a remote that connects later still needs: they describe the phone as it is
