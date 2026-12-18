@@ -146,3 +146,58 @@ func TestIndex(t *testing.T) {
 		t.Fatalf("GET /.gitignore: want 404, got %d", res.StatusCode)
 	}
 }
+
+// A remote that joins late gets the phone's state and playlists, never a page of a list or an artwork that
+// answered another remote's request.
+func TestReplayOnlyState(t *testing.T) {
+	srv := httptest.NewServer(newServer("secret", "us"))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ws := "ws" + strings.TrimPrefix(srv.URL, "http") + "/ws?token=secret"
+
+	phone, _, err := websocket.Dial(ctx, ws+"&role=phone", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer phone.CloseNow()
+	for _, m := range []string{
+		`{"type":"state","title":"A"}`,
+		`{"type":"playlists","items":[]}`,
+		`{"type":"songs","kind":"album","id":"1","items":[],"offset":250,"total":300}`,
+		`{"type":"albums","items":[],"offset":0,"total":0}`,
+		`{"type":"artwork","id":"1","artwork":""}`,
+		`{"type":"error","message":"x"}`,
+	} {
+		if err := phone.Write(ctx, websocket.MessageText, []byte(m)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(50 * time.Millisecond) // let the hub store them before the remote joins
+
+	remote, _, err := websocket.Dial(ctx, ws, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer remote.CloseNow()
+	got := map[string]bool{}
+	for range 3 { // phone online, then the replay in any order
+		_, b, err := remote.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[string(b)] = true
+	}
+	for _, want := range []string{`{"type":"phone","online":true}`, `{"type":"state","title":"A"}`, `{"type":"playlists","items":[]}`} {
+		if !got[want] {
+			t.Errorf("missing %s; got %v", want, got)
+		}
+	}
+	// nothing else was replayed: the next message is the next one the phone sends
+	if err := phone.Write(ctx, websocket.MessageText, []byte(`{"type":"state","title":"B"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, b, err := remote.Read(ctx); err != nil || string(b) != `{"type":"state","title":"B"}` {
+		t.Fatalf("after the replay: %s, %v", b, err)
+	}
+}
