@@ -3,6 +3,7 @@ import { ArrowDown, Copy, KeyRound, Play, Shuffle, Smartphone, Star } from 'luci
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { playlistArt } from './lib/art'
 import { complete } from './lib/paged'
@@ -81,6 +82,30 @@ function Shelf({ title, children }: { title: string; children: ReactNode }) {
 
 const shelfTile = 'w-[176px] shrink-0 snap-start max-[600px]:w-[140px]'
 
+/** A search's shape while it waits out the debounce and the catalog: an Artists and an Albums shelf over songs. */
+function SearchSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Searching">
+      {[true, false].map((round) => (
+        <section key={String(round)} className="mb-9">
+          <Skeleton className="mb-3 h-4 w-20" />
+          <div className="-mx-8 flex gap-5 overflow-hidden px-8 pb-2 max-[600px]:-mx-4 max-[600px]:gap-3 max-[600px]:px-4">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className={cn(shelfTile, 'flex flex-col', round && 'items-center')}>
+                <Skeleton className={cn('aspect-square w-full', round ? 'rounded-full' : 'rounded-lg')} />
+                <Skeleton className="mt-2.5 h-3 w-3/4" />
+                <Skeleton className="mt-1.5 h-2.5 w-1/2" />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+      <Skeleton className="mb-3 h-4 w-16" />
+      <SkeletonRows n={6} />
+    </div>
+  )
+}
+
 function SearchView() {
   const app = useApp()
   const q = app.query.trim()
@@ -111,13 +136,16 @@ function SearchView() {
   }
   return (
     <>
-      <PageTitle title="Search" sub={q.length >= minSearch && found.q ? `Results for “${found.q}” in the catalog` : undefined} />
+      <PageTitle
+        title="Search"
+        sub={q.length < minSearch ? undefined : app.searching ? `Searching the catalog for “${q}”…` : `Results for “${found.q}” in the catalog`}
+      />
       {q.length < minSearch ? (
         <Empty>Search the catalog for artists, albums and songs to play on your iPhone.</Empty>
-      ) : r.order.length ? (
-        <div aria-busy={app.searching}>{r.order.map((k) => sections[k])}</div>
       ) : app.searching ? (
-        <SkeletonRows />
+        <SearchSkeleton />
+      ) : r.order.length ? (
+        <div>{r.order.map((k) => sections[k])}</div>
       ) : (
         <Empty>Nothing in the catalog matches “{found.q}”.</Empty>
       )}
