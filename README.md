@@ -17,7 +17,8 @@ Control the Music app on your iPhone from any browser. Self-hosted and free: no 
 
 - Now playing with artwork, play/pause, previous/next and seek
 - Search Apple Music, then play now, play next or add to the end of the queue
-- Play a library playlist, or add a song to one
+- Browse your library's playlists, albums and artists, and play any of them from the top, shuffled or from one song
+- Add a song to a playlist, or go from the song playing to its album or artist
 - Pair the phone and browsers by scanning a QR code
 - Keeps working while the iPhone is locked
 
@@ -95,14 +96,14 @@ Away from home, reach the server through [Tailscale](https://tailscale.com) rath
 ## Limitations
 
 - iOS doesn't expose the Up Next list, so the remote's queue shows only the songs it queued itself ([#9](https://github.com/bon4to/comect/issues/9)).
-- The phone sends playlists by name only, so the remote plays a playlist but can't list its songs yet ([#8](https://github.com/bon4to/comect/issues/8)).
+- The library has no Songs list or Home yet ([#8](https://github.com/bon4to/comect/issues/8), [#7](https://github.com/bon4to/comect/issues/7)). A song streamed from Apple Music and not in the library has no album or artist page.
 - The app plays silent audio in the background so iOS doesn't suspend it. Force-quitting the app disconnects the remote.
 - Search uses the public iTunes Search API, which misses some songs ([#1](https://github.com/bon4to/comect/issues/1)).
 - Add-to-playlist uses a deprecated API and may only work for some playlists.
 
 ## Roadmap
 
-Planned work is tracked in [issues](https://github.com/bon4to/comect/issues). Next up: library browsing ([#8](https://github.com/bon4to/comect/issues/8)), a queue view ([#9](https://github.com/bon4to/comect/issues/9)), the computer's Now Playing and media keys ([#17](https://github.com/bon4to/comect/issues/17)), and volume control ([#18](https://github.com/bon4to/comect/issues/18)).
+Planned work is tracked in [issues](https://github.com/bon4to/comect/issues). Next up: the rest of the library ([#8](https://github.com/bon4to/comect/issues/8)), a queue view ([#9](https://github.com/bon4to/comect/issues/9)), the computer's Now Playing and media keys ([#17](https://github.com/bon4to/comect/issues/17)), and volume control ([#18](https://github.com/bon4to/comect/issues/18)).
 
 ## Contributing
 

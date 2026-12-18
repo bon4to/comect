@@ -231,6 +231,11 @@ func search(w http.ResponseWriter, r *http.Request, country string) {
 	}
 }
 
+// replayed lists the phone messages a remote that connects later still needs: they describe the phone as it is
+// now. Answers to one remote's request (a page of a list, an artwork) and errors are relayed but not kept, so a
+// late remote never receives half a list or an answer it didn't ask for.
+var replayed = map[string]bool{"state": true, "playlists": true}
+
 // hub links one phone to any number of web remotes.
 type hub struct {
 	mu      sync.Mutex
@@ -244,7 +249,7 @@ func (h *hub) serve(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	c.SetReadLimit(1 << 20) // state messages carry artwork
+	c.SetReadLimit(1 << 20) // state messages carry artwork; the phone sends long lists in pages below this
 	ctx := r.Context()
 
 	isPhone := r.URL.Query().Get("role") == "phone"
@@ -289,7 +294,7 @@ func (h *hub) serve(w http.ResponseWriter, r *http.Request) {
 			if json.Unmarshal(msg, &m) != nil || m.Type == "" {
 				continue
 			}
-			if m.Type != "error" {
+			if replayed[m.Type] {
 				h.mu.Lock()
 				h.last[m.Type] = msg
 				h.mu.Unlock()

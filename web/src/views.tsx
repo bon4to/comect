@@ -1,37 +1,60 @@
-import { Button } from 'glisse'
+import { Button, SegmentedControl, type MenuEntry } from 'glisse'
 import { ArrowDown, Copy, KeyRound, Play, Shuffle, Smartphone, Star } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
-import { artwork, seedOf } from './lib/art'
-import { coverOf, isFavorites, useApp, useMedia, type Playlist, type View } from './store'
-import { Empty, grid, OfflineBanner, PageTitle, SkeletonGrid, SkeletonRows, SongTable, Tile, Tip } from './ui'
+import { playlistArt } from './lib/art'
+import { complete } from './lib/paged'
+import { coverOf, isFavorites, request, useApp, useMedia, type Collection, type Song, type Store, type View } from './store'
+import { Cover, Empty, grid, OfflineBanner, PageTitle, SkeletonGrid, SkeletonRows, SongTable, Tile, Tip, useGrow } from './ui'
 
 /** What the toolbar calls each page, and what its find field searches. */
 export const titles: Partial<Record<View, string>> = {
+  artists: 'Artists',
+  albums: 'Albums',
   playlists: 'All Playlists',
 }
 
+/** The lists the phone's Library tab switches between. */
+export const libraryViews: View[] = ['playlists', 'albums', 'artists']
+
 export function Page() {
   const app = useApp()
-  const id = app.route.playlist
-  const playlist = id && app.playlists?.find((p) => p.id === id)
+  const d = app.route.detail
   const views: Record<View, ReactNode> = {
     search: <SearchView />,
     playlists: <PlaylistGrid />,
+    albums: <AlbumGrid />,
+    artists: <ArtistGrid />,
     queue: <QueueView />,
     device: <DeviceView />,
   }
   return (
     <>
       <OfflineBanner />
-      {playlist ? <PlaylistPage p={playlist} key={playlist.id} /> : views[app.route.view]}
+      {d ? <Detail c={d} key={`${d.kind}:${d.id}`} /> : views[app.route.view]}
     </>
   )
 }
 
 const matches = (q: string, ...fields: string[]) => fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
+const byName = <T,>(list: T[], name: (x: T) => string) => [...list].sort((a, b) => name(a).localeCompare(name(b)))
+
+/** Asks the phone for a list or a collection's songs when the page opens, and again when the phone comes back. */
+function useRequest(ask: boolean, cmd: 'albums' | 'artists' | 'songs', c?: Collection) {
+  const live = useApp().link === 'connected'
+  useEffect(() => {
+    if (live && ask) request(cmd, c)
+  }, [live, ask, cmd, c])
+}
+
+const collectionMenu = (app: Store, c: Collection, name: string): MenuEntry[] => [
+  { label: 'Play', icon: <Play />, onSelect: () => app.playCollection(c, name) },
+  { label: 'Shuffle', icon: <Shuffle />, onSelect: () => app.playCollection(c, name, { shuffle: true }) },
+]
+
+const minutes = (songs: Song[]) => Math.round(songs.reduce((t, s) => t + (s.duration ?? 0), 0) / 60)
 
 // ---------------------------------------------------------------- Search
 
@@ -54,29 +77,126 @@ function SearchView() {
   )
 }
 
-// ---------------------------------------------------------------- Playlists
+// ---------------------------------------------------------------- Library
+
+/** The phone has no sidebar: Library is a page with a segmented control over its lists. */
+function LibraryHead() {
+  const app = useApp()
+  const phone = useMedia('(max-width: 600px)')
+  if (!phone) return null
+  return (
+    <>
+      <PageTitle title="Library" />
+      <SegmentedControl
+        // Glisse sizes its segments at 84px each; these fill the page's width, less its 1rem margins
+        className="mb-5 w-full [--lg-tab-width:calc((100vw_-_2rem)/3)]"
+        aria-label="Library"
+        items={libraryViews.map((v) => ({ value: v, label: v === 'playlists' ? 'Playlists' : titles[v]! }))}
+        value={app.route.view}
+        onValueChange={(v) => app.go({ view: v as View })}
+      />
+    </>
+  )
+}
+
+/** A grid that grows as it scrolls, so thousands of albums don't render at once. */
+function Grid<T>({ items, children }: { items: T[]; children: (x: T) => ReactNode }) {
+  const [count, more] = useGrow(items.length, 60)
+  return (
+    <>
+      <div className={grid}>{items.slice(0, count).map(children)}</div>
+      {more}
+    </>
+  )
+}
+
+function AlbumGrid() {
+  const app = useApp()
+  useRequest(!app.albums, 'albums')
+  const all = app.albums?.items ?? []
+  const list = (app.sort === 'title' ? byName(all, (a) => a.title) : all).filter((a) => matches(app.find, a.title, a.artist))
+  return (
+    <>
+      <LibraryHead />
+      {!app.albums ? (
+        app.link === 'offline' ? <Empty>Your albums show here once the iPhone connects.</Empty> : <SkeletonGrid />
+      ) : list.length ? (
+        <Grid items={list}>
+          {(a) => {
+            const c: Collection = { kind: 'album', id: a.id }
+            return (
+              <Tile
+                key={a.id}
+                title={a.title}
+                sub={a.artist}
+                album={a.id}
+                onOpen={() => app.open(c)}
+                onPlay={() => app.playCollection(c, a.title)}
+                menu={collectionMenu(app, c, a.title)}
+              />
+            )
+          }}
+        </Grid>
+      ) : app.find ? (
+        <Empty>No albums match “{app.find}”.</Empty>
+      ) : complete(app.albums) ? (
+        <Empty>No albums on your iPhone.</Empty>
+      ) : (
+        <SkeletonGrid />
+      )}
+    </>
+  )
+}
+
+function ArtistGrid() {
+  const app = useApp()
+  useRequest(!app.artists, 'artists')
+  const all = app.artists?.items ?? []
+  const list = (app.sort === 'title' ? byName(all, (a) => a.name) : all).filter((a) => matches(app.find, a.name))
+  return (
+    <>
+      <LibraryHead />
+      {!app.artists ? (
+        app.link === 'offline' ? <Empty>Your artists show here once the iPhone connects.</Empty> : <SkeletonGrid />
+      ) : list.length ? (
+        <Grid items={list}>
+          {(a) => <Tile key={a.id} round title={a.name} sub={a.genre} album={a.album} onOpen={() => app.open({ kind: 'artist', id: a.id })} />}
+        </Grid>
+      ) : app.find ? (
+        <Empty>No artists match “{app.find}”.</Empty>
+      ) : complete(app.artists) ? (
+        <Empty>No artists on your iPhone.</Empty>
+      ) : (
+        <SkeletonGrid />
+      )}
+    </>
+  )
+}
 
 function PlaylistGrid() {
   const app = useApp()
-  const phone = useMedia('(max-width: 600px)')
   const all = app.playlists ?? []
-  const list = (app.sort === 'title' ? [...all].sort((a, b) => a.name.localeCompare(b.name)) : all).filter((p) => matches(app.find, p.name))
+  const list = (app.sort === 'title' ? byName(all, (p) => p.name) : all).filter((p) => matches(app.find, p.name))
   return (
     <>
-      {phone && <PageTitle title="Playlists" />}
+      <LibraryHead />
       {!app.playlists ? (
         app.link === 'offline' ? <Empty>Your playlists show here once the iPhone connects.</Empty> : <SkeletonGrid />
       ) : list.length ? (
         <div className={grid}>
-          {list.map((p) => (
-            <Tile
-              key={p.id}
-              title={p.name}
-              src={coverOf(p)}
-              onOpen={() => app.go({ view: 'playlists', playlist: p.id })}
-              onPlay={() => app.playPlaylist(p)}
-            />
-          ))}
+          {list.map((p) => {
+            const c: Collection = { kind: 'playlist', id: p.id }
+            return (
+              <Tile
+                key={p.id}
+                title={p.name}
+                src={coverOf(p)}
+                onOpen={() => app.open(c)}
+                onPlay={() => app.playCollection(c, p.name)}
+                menu={collectionMenu(app, c, p.name)}
+              />
+            )
+          })}
         </div>
       ) : app.find ? (
         <Empty>No playlists match “{app.find}”.</Empty>
@@ -87,47 +207,144 @@ function PlaylistGrid() {
   )
 }
 
-/** One playlist. The phone sends playlists by name only, so the page plays it but can't list its songs (#8). */
-function PlaylistPage({ p }: { p: Playlist }) {
+// ---------------------------------------------------------------- Playlist, album, artist
+
+/** Shuffle and Play, as the Music app puts them under a title; its Download shows disabled where it has one. */
+function PlayButtons({ c, name, download }: { c: Collection; name: string; download?: boolean }) {
   const app = useApp()
   const phone = useMedia('(max-width: 600px)')
-  const missing = 'not available in Comect'
+  return (
+    <div className="flex items-center gap-3">
+      <Tip label="Shuffle">
+        <Button size="lg" icon={<Shuffle />} tint="var(--brand-text)" aria-label={`Shuffle ${name}`} onClick={() => app.playCollection(c, name, { shuffle: true })} />
+      </Tip>
+      <Button
+        size="lg"
+        icon={<Play fill="currentColor" />}
+        tint="var(--brand-text)"
+        className={cn('font-semibold', phone ? 'min-w-[140px]' : 'min-w-[168px]')}
+        onClick={() => app.playCollection(c, name)}
+      >
+        Play
+      </Button>
+      {/* Comect can't download songs to the iPhone, so the Music app's Download shows disabled. */}
+      {download && <Button size="lg" icon={<ArrowDown />} tint="var(--brand-text)" aria-label="Download (not available in Comect)" disabled />}
+    </div>
+  )
+}
+
+/** A playlist, album or artist page. Its songs come from the phone when it opens. */
+function Detail({ c }: { c: Collection }) {
+  const app = useApp()
+  useRequest(true, 'songs', c)
+  const page = app.songsOf(c)
+  const songs = page?.items ?? []
+  const list = songs.filter((s) => matches(app.find, s.title, s.artist, s.album))
+  const name =
+    page?.name ||
+    (c.kind === 'playlist'
+      ? app.playlists?.find((p) => p.id === c.id)?.name
+      : c.kind === 'album'
+        ? app.albums?.items.find((a) => a.id === c.id)?.title
+        : app.artists?.items.find((a) => a.id === c.id)?.name) ||
+    ''
+  const body = !page ? (
+    app.link === 'offline' ? <Empty>The songs show here once the iPhone connects.</Empty> : <SkeletonRows />
+  ) : list.length ? (
+    <SongTable songs={list} from={{ ...c, name, artist: page.artist }} album={c.kind === 'album'} />
+  ) : app.find ? (
+    <Empty>No songs match “{app.find}”.</Empty>
+  ) : complete(page) ? (
+    <Empty>No songs here yet.</Empty>
+  ) : (
+    <SkeletonRows />
+  )
+  if (c.kind === 'artist') return <ArtistPage c={c} name={name} songs={songs} body={body} />
+
+  const album = c.kind === 'album' ? app.albums?.items.find((a) => a.id === c.id) : undefined
+  const artist = page?.artist ?? album?.artist
+  const artistId = page ? page.artistId : album?.artistId
+  const playlist = c.kind === 'playlist' ? app.playlists?.find((p) => p.id === c.id) : undefined
+  const meta =
+    c.kind === 'album'
+      ? [page?.genre, page?.year].filter(Boolean).join(' · ')
+      : page && complete(page) && `${songs.length} ${songs.length === 1 ? 'song' : 'songs'}, ${minutes(songs)} min`
+  const art = 'size-60 shrink-0 rounded-lg shadow-[0_12px_32px_rgb(0_0_0/0.32),0_2px_6px_rgb(0_0_0/0.18)] max-[600px]:size-64'
   return (
     <div>
       <header className="flex items-stretch gap-8 pt-2 pb-8 max-[600px]:flex-col max-[600px]:items-center max-[600px]:gap-5 max-[600px]:text-center">
-        <img
-          data-glisse-backdrop=""
-          src={coverOf(p)}
-          alt=""
-          className="size-60 shrink-0 rounded-lg shadow-[0_12px_32px_rgb(0_0_0/0.32),0_2px_6px_rgb(0_0_0/0.18)] max-[600px]:size-64"
-        />
+        {c.kind === 'album' ? (
+          <Cover album={c.id} seed={name} backdrop className={art} />
+        ) : (
+          <img data-glisse-backdrop="" src={playlist ? coverOf(playlist) : playlistArt(c.id)} alt="" className={art} />
+        )}
         <div className="flex min-w-0 flex-1 flex-col max-[600px]:items-center">
           <div className="flex flex-1 flex-col justify-center py-2">
             <h1 className="text-[30px] leading-tight font-bold tracking-tight">
-              {p.name}
-              {isFavorites(p) && <Star className="ml-2 inline size-6 -translate-y-0.5 text-brand" fill="currentColor" strokeWidth={0} aria-label="Favorites" />}
+              {name}
+              {playlist && isFavorites(playlist) && (
+                <Star className="ml-2 inline size-6 -translate-y-0.5 text-brand" fill="currentColor" strokeWidth={0} aria-label="Favorites" />
+              )}
             </h1>
-            <div className="mt-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">Playlist on your iPhone</div>
+            {artist &&
+              (artistId ? (
+                <button
+                  type="button"
+                  className="mt-0.5 self-start text-[22px] font-medium text-brand hover:underline max-[600px]:self-center"
+                  onClick={() => app.open({ kind: 'artist', id: artistId })}
+                >
+                  {artist}
+                </button>
+              ) : (
+                <div className="mt-0.5 text-[22px] font-medium text-brand">{artist}</div>
+              ))}
+            {meta && <div className="mt-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">{meta}</div>}
           </div>
-          <div className="flex items-center gap-3">
-            {/* The Music app's shuffle and download buttons: Comect can't set shuffle or download songs, so they show disabled. */}
-            <Button size="lg" icon={<Shuffle />} tint="var(--brand-text)" aria-label={`Shuffle (${missing})`} disabled />
-            <Button
-              size="lg"
-              icon={<Play fill="currentColor" />}
-              tint="var(--brand-text)"
-              className={cn('font-semibold', phone ? 'min-w-[140px]' : 'min-w-[168px]')}
-              onClick={() => app.playPlaylist(p)}
-            >
-              Play
-            </Button>
-            <Button size="lg" icon={<ArrowDown />} tint="var(--brand-text)" aria-label={`Download (${missing})`} disabled />
-          </div>
+          <PlayButtons c={c} name={name} download />
         </div>
       </header>
-      <p className="px-2 text-[13px] text-muted-foreground">
-        Comect can’t list this playlist’s songs yet: the iPhone app sends playlists by name only. Play starts it in the Music app.
-      </p>
+      {body}
+      {c.kind === 'album' && page && complete(page) && songs.length > 0 && (
+        <p className="mt-6 px-2 text-xs text-muted-foreground">
+          {songs.length} {songs.length === 1 ? 'song' : 'songs'}, {minutes(songs)} minutes
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** An artist, as the Music app on the Mac shows one: the name, the albums, then the songs. */
+function ArtistPage({ c, name, songs, body }: { c: Collection; name: string; songs: Song[]; body: ReactNode }) {
+  const app = useApp()
+  // the phone sends an artist's songs; its albums are the albums they are on
+  const albums = [...new Map(songs.filter((s) => s.albumId).map((s) => [s.albumId!, s.album])).entries()].filter(([, title]) => matches(app.find, title))
+  return (
+    <div>
+      <PageTitle title={name} sub={songs.length ? `${albums.length} ${albums.length === 1 ? 'album' : 'albums'}, ${songs.length} songs` : undefined}>
+        <PlayButtons c={c} name={name} />
+      </PageTitle>
+      {albums.length > 0 && (
+        <section className="mb-10">
+          <h2 className="mb-3 text-[17px] font-bold">Albums</h2>
+          <Grid items={albums}>
+            {([id, title]) => {
+              const album: Collection = { kind: 'album', id }
+              return (
+                <Tile
+                  key={id}
+                  title={title}
+                  album={id}
+                  onOpen={() => app.open(album)}
+                  onPlay={() => app.playCollection(album, title)}
+                  menu={collectionMenu(app, album, title)}
+                />
+              )
+            }}
+          </Grid>
+        </section>
+      )}
+      <h2 className="mb-1 text-[17px] font-bold">Songs</h2>
+      {body}
     </div>
   )
 }
@@ -161,7 +378,7 @@ function QueueView() {
         <ol>
           {app.queue.map((s, i) => (
             <li key={`${s.id}-${i}`} className="flex h-14 items-center gap-3 border-b border-border px-2">
-              <img src={s.artwork || artwork(seedOf(s.album || s.title))} alt="" className="size-9 rounded-[5px]" />
+              <Cover src={s.artwork} album={s.albumId} seed={s.album || s.title} className="size-9 rounded-[5px]" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13px]">{s.title}</div>
                 <div className="truncate text-xs text-muted-foreground">{s.artist}</div>

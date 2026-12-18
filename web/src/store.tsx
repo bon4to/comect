@@ -1,17 +1,41 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { artwork, playlistArt, seedOf, starTile } from './lib/art'
 import { image } from './lib/image'
+import { join, type Paged } from './lib/paged'
 
 // The protocol, kept in step with ios/Connect/Bridge.swift and server/main.go:
 // - to the phone: {"cmd": ...}, sent through `send` below and handled in Bridge.handle;
-// - from the phone: {"type": "state" | "playlists" | "error"}, handled in `handle` below. The server adds
-//   {"type": "phone", "online"} and replays the latest message of each type when a browser connects.
+// - from the phone: {"type": "state" | "playlists" | "albums" | "artists" | "songs" | "artwork" | "error"}, handled in
+//   `handle` below. The server adds {"type": "phone", "online"} and replays the latest state and playlists when a
+//   browser connects. Lists come in pages ({offset, total}); answers to a request are relayed to every browser.
 // IDs travel as strings: a persistentID is a UInt64, too big for a JavaScript number.
 
-/** A catalog song from /api/search. Its `id` is the Apple Music store ID that playNow and friends take. */
-export type Song = { id: string; title: string; artist: string; album: string; artwork: string }
+/**
+ * A song. From /api/search it is a catalog song: `id` is the Apple Music store ID that playNow and friends take.
+ * From the phone's library (`library`) `id` is its persistentID, and its album and artist can be opened.
+ */
+export type Song = {
+  id: string
+  title: string
+  artist: string
+  album: string
+  artwork: string
+  library?: boolean
+  albumId?: string
+  artistId?: string
+  duration?: number
+  track?: number
+}
 export type Playlist = { id: string; name: string }
+export type Album = { id: string; title: string; artist: string; artistId?: string; songs: number }
+/** `album` is one of the artist's albums, whose cover stands for the artist. */
+export type Artist = { id: string; name: string; genre: string; album: string; songs: number }
+export type Kind = 'playlist' | 'album' | 'artist'
+/** Something in the library that plays as a whole: a playlist, an album or an artist. */
+export type Collection = { kind: Kind; id: string }
+/** A collection's page as the phone sends it: its header, and its songs joined from pages. */
+export type Songs = Paged<Song> & { name: string; artist?: string; artistId?: string; genre?: string; year?: number }
 /** The phone's `state`. `favorite` is null when nothing plays, and missing from an iPhone app older than the star. */
 export type NowPlaying = {
   title: string
@@ -22,20 +46,30 @@ export type NowPlaying = {
   playing: boolean
   artwork: string
   favorite?: boolean | null
+  /** The song's Apple Music store ID, '' when it has none (a song not from Apple Music). Missing from older iPhone apps. */
+  storeId?: string
+  /** Set when the song is in the library: a streamed one has no album or artist page. */
+  albumId?: string
+  artistId?: string
 }
 
-export type View = 'search' | 'playlists' | 'queue' | 'device'
-/** A page: a view, or with `playlist` set, one playlist. */
-export type Route = { view: View; playlist?: string }
+export type View = 'search' | 'playlists' | 'albums' | 'artists' | 'queue' | 'device'
+/** A page: a view, or with `detail` set, one playlist, album or artist in it. */
+export type Route = { view: View; detail?: Collection }
+/** Where each kind of collection lives in the sidebar. */
+export const homeOf: Record<Kind, View> = { playlist: 'playlists', album: 'albums', artist: 'artists' }
+const keyOf = (c: Collection) => `${c.kind}:${c.id}`
 export type Sort = 'default' | 'title'
 /** The server link and the phone behind it: offline when either is down. */
 export type Link = 'connecting' | 'connected' | 'offline'
 
 const nothing: NowPlaying = { title: '', artist: '', album: '', duration: 0, position: 0, playing: false, artwork: '', favorite: null }
 
-// The phone reports the song playing without its store ID, so a song is matched by title and artist.
-// shortcut: two songs with one title and artist look alike; compare store IDs if the phone ever sends one (#9).
+// A song is matched to the one playing by title and artist, or by store ID when both have one: a catalog song always
+// does, the song playing does when it is from Apple Music.
+// shortcut: two library songs with one title and artist look alike; send the playing item's persistentID if that bites.
 const key = (s: { title: string; artist: string }) => `${s.title}\u0000${s.artist}`.toLowerCase()
+const same = (s: Song, now: NowPlaying) => (!s.library && now.storeId ? s.id === now.storeId : key(s) === key(now))
 
 /** The Music app's own Favorite Songs playlist: it gets the star cover and goes first, as in the Music app. */
 export const isFavorites = (p: Playlist) => /^favou?rite songs$/i.test(p.name)
@@ -84,6 +118,51 @@ function savedRecentLists(): string[] {
 /** How many playlists a menu lists before "More Playlists…". */
 const menuLists = 5
 
+// Album covers, asked of the phone one at a time as they scroll into view. They live outside React's state so an
+// arriving cover re-renders only the images that show it (useSyncExternalStore), not every row of a long list.
+const thumbs = new Map<string, string>() // album persistentID: data URL, or '' when the album has none
+const asked = new Set<string>()
+const watchers = new Set<() => void>()
+const watch = (f: () => void) => {
+  watchers.add(f)
+  return () => void watchers.delete(f)
+}
+
+/**
+ * An album's cover from the phone, and a ref for the element that shows it. The cover is asked for once that
+ * element has been on screen for a moment, so scrolling past a long list asks for nothing. undefined until known.
+ */
+export function useThumb(album: string | undefined, live: boolean) {
+  const [el, ref] = useState<HTMLElement | null>(null)
+  const src = useSyncExternalStore(watch, () => (album ? thumbs.get(album) : undefined))
+  useEffect(() => {
+    if (!album || !el || !live || src !== undefined || asked.has(album)) return
+    let wait: ReturnType<typeof setTimeout> | undefined
+    const seen = new IntersectionObserver(([e]) => {
+      clearTimeout(wait)
+      if (!e.isIntersecting) return
+      wait = setTimeout(() => {
+        seen.disconnect()
+        if (asked.has(album) || thumbs.has(album)) return
+        asked.add(album)
+        send('artwork', { id: album })
+      }, 150)
+    })
+    seen.observe(el)
+    return () => {
+      clearTimeout(wait)
+      seen.disconnect()
+    }
+  }, [album, el, live, src])
+  return [ref, src] as const
+}
+
+/** Asks the phone for a list: `albums`, `artists`, or the songs of a collection. Quietly does nothing offline. */
+export const request = (cmd: 'albums' | 'artists' | 'songs', c?: Collection) => send(cmd, c ?? {})
+
+type RawSong = Omit<Song, 'artwork' | 'library'>
+const librarySong = (s: RawSong): Song => ({ ...s, artwork: '', library: true })
+
 function useStore() {
   const [token, setToken] = useState(savedToken)
   const [tokenOpen, setTokenOpen] = useState(!token)
@@ -97,9 +176,14 @@ function useStore() {
   const [now, setNow] = useState(nothing)
   const [stateAt, setStateAt] = useState(0)
   const [playlists, setPlaylists] = useState<Playlist[] | null>(null)
+  const [albums, setAlbums] = useState<Paged<Album>>()
+  const [artists, setArtists] = useState<Paged<Artist>>()
+  /** Songs of each playlist, album or artist opened, by keyOf. */
+  const [pages, setPages] = useState(new Map<string, Songs>())
   const [favoritePending, setFavoritePending] = useState<boolean | null>(null)
   const [queue, setQueue] = useState<Song[]>([])
-  const [context, setContext] = useState<Playlist | null>(null)
+  /** What the Music app plays from, when Comect started it: Go to Playlist and the panel's title. */
+  const [context, setContext] = useState<(Collection & { name: string }) | null>(null)
   const [route, setRoute] = useState<Route>({ view: 'search' })
   const [history, setHistory] = useState<Route[]>([])
   const [query, setQuery] = useState('')
@@ -118,6 +202,7 @@ function useStore() {
     const handle = (msg: { type: string } & Record<string, unknown>) => {
       if (msg.type === 'phone') {
         setPhone(msg.online as boolean)
+        asked.clear() // a cover asked of a phone that left won't come; ask again
         if (msg.online) ws.send(JSON.stringify({ cmd: 'playlists' }))
       } else if (msg.type === 'state') {
         const s = { ...(msg as unknown as NowPlaying), artwork: image(msg.artwork) }
@@ -126,12 +211,27 @@ function useStore() {
         setFavoritePending((p) => (s.favorite === p ? null : p))
         // Comect's songs leave Up Next as they start; one found further down means the ones before it played.
         setQueue((q) => {
-          const i = q.findIndex((x) => key(x) === key(s))
+          const i = q.findIndex((x) => same(x, s))
           return i < 0 ? q : q.slice(i + 1)
         })
       } else if (msg.type === 'playlists') {
         const items = msg.items as Playlist[]
         setPlaylists([...items.filter(isFavorites), ...items.filter((p) => !isFavorites(p))])
+      } else if (msg.type === 'albums' || msg.type === 'artists') {
+        const add = <T,>(l: Paged<T> | undefined) => join(l, msg.offset as number, msg.items as T[], msg.total as number)
+        if (msg.type === 'albums') setAlbums(add<Album>)
+        else setArtists(add<Artist>)
+      } else if (msg.type === 'songs') {
+        const { type: _, items, offset, total, kind, id, ...header } = msg
+        const k = keyOf({ kind: kind as Kind, id: id as string })
+        setPages((m) => {
+          const joined = join(m.get(k), offset as number, (items as RawSong[]).map(librarySong), total as number)
+          return joined ? new Map(m).set(k, { ...(header as Omit<Songs, keyof Paged<Song>>), ...joined }) : m
+        })
+      } else if (msg.type === 'artwork') {
+        thumbs.set(msg.id as string, image(msg.artwork))
+        asked.delete(msg.id as string)
+        watchers.forEach((f) => f())
       } else if (msg.type === 'error') {
         setFavoritePending(null) // a failed favorite falls back to the phone's real state
         toast.error(msg.message as string)
@@ -149,6 +249,7 @@ function useStore() {
       ws.onmessage = (e) => handle(JSON.parse(e.data))
       ws.onclose = async () => {
         if (stopped) return
+        asked.clear()
         setServer('closed')
         setPhone(null)
         if (!opened && (await rejected(token))) {
@@ -206,9 +307,18 @@ function useStore() {
   }
 
   const playing = now.title ? now : null
-  const known = playing ? seen.get(key(playing)) : undefined
+  const match = playing ? seen.get(key(playing)) : undefined
+  // The phone's store ID is exact; a search match by title and artist stands in when it sends none.
+  const known: Song | undefined =
+    playing?.storeId ? { id: playing.storeId, title: playing.title, artist: playing.artist, album: playing.album, artwork: match?.artwork ?? '' } : match
   // null hides the star: nothing plays, or the iPhone app predates it
   const favorite = now.favorite == null ? null : (favoritePending ?? now.favorite)
+
+  const go = (r: Route) => {
+    setFind('')
+    setHistory([...history, route].slice(-30))
+    setRoute(r)
+  }
 
   return {
     link,
@@ -231,23 +341,25 @@ function useStore() {
     /** What plays on the iPhone, or null when nothing does. */
     playing,
     stateAt,
-    /** The song playing as search found it: its store ID lets it go to a playlist. */
+    /** The song playing as a catalog song, when its store ID is known: from the phone, or from a search. It can go to a playlist. */
     known,
     /** The playing song's cover: the phone's, else iTunes', else a drawn one. */
     art: image(now.artwork) || image(known?.artwork && sized(known.artwork, 600)) || artwork(seedOf(now.album || now.title)),
     /** Shown optimistically from a click until the phone confirms; null hides the star. */
     favorite,
-    isCurrent: (s: Song) => !!playing && key(s) === key(playing),
+    isCurrent: (s: Song) => !!playing && same(s, playing),
     context,
     playlists,
+    albums,
+    artists,
+    /** The songs of a playlist, album or artist, as far as the phone has sent them. */
+    songsOf: (c: Collection) => pages.get(keyOf(c)),
     queue,
 
     route,
-    go: (r: Route) => {
-      setFind('')
-      setHistory([...history, route].slice(-30))
-      setRoute(r)
-    },
+    go,
+    /** Opens a playlist, album or artist page, under its own sidebar entry. */
+    open: (c: Collection) => go({ view: homeOf[c.kind], detail: c }),
     back: () => {
       setFind('')
       setRoute(history.at(-1) ?? { view: route.view })
@@ -292,27 +404,29 @@ function useStore() {
       setQueue([])
       setContext(null)
     },
-    playPlaylist: (p: Playlist) => {
+    /** Plays a playlist, album or artist from the top, from one of its songs, or shuffled. */
+    playCollection: (c: Collection, name: string, opts: { from?: Song; shuffle?: boolean } = {}) => {
       if (!live()) return
-      send('playPlaylist', { id: p.id })
+      send('playCollection', { kind: c.kind, id: c.id, from: opts.from?.id, shuffle: !!opts.shuffle })
       setQueue([])
-      setContext(p)
+      setContext({ ...c, name })
     },
+    // A library song travels as "item" (its persistentID), a catalog song as "id" (its store ID).
     playNext: (song: Song) => {
       if (!live()) return
-      send('playNext', { id: song.id })
+      send('playNext', ref(song))
       setQueue((q) => [song, ...q])
       toast(`“${song.title}” plays next`)
     },
     playLater: (song: Song) => {
       if (!live()) return
-      send('playLater', { id: song.id })
+      send('playLater', ref(song))
       setQueue((q) => [...q, song])
       toast(`“${song.title}” added to Up Next`)
     },
     addToPlaylist: (song: Song, p: Playlist) => {
       if (!live()) return
-      send('addToPlaylist', { id: song.id, playlist: p.id })
+      send('addToPlaylist', { ...ref(song), playlist: p.id })
       toast(`Added “${song.title}” to ${p.name}`)
       const ids = [p.id, ...recentLists.filter((id) => id !== p.id)].slice(0, menuLists)
       setRecentLists(ids)
@@ -328,6 +442,8 @@ function useStore() {
     pickPlaylist: setPicking,
   }
 }
+
+const ref = (song: Song) => (song.library ? { item: song.id } : { id: song.id })
 
 export type Store = ReturnType<typeof useStore>
 const Ctx = createContext<Store | null>(null)

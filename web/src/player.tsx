@@ -1,15 +1,12 @@
 import { Button, ContextMenu, Glass, Menu, Sheet, Slider, type MenuEntry } from 'glisse'
-import { Ellipsis, ListMusic, ListPlus, MessageSquareQuote, Repeat, Shuffle, Star, Volume2, X } from 'lucide-react'
+import { Disc3, Ellipsis, ListMusic, MicVocal, ListPlus, MessageSquareQuote, Repeat, Shuffle, Star, Volume2, X } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { artwork, seedOf } from './lib/art'
 import { useApp, usePosition, type Store } from './store'
-import { Back, Forward, Note, PauseFill, PlayFill, playlistItems, Tip } from './ui'
+import { Back, Cover, fmt, Forward, Note, PauseFill, PlayFill, playlistItems, Tip } from './ui'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 export const mod = isMac ? '⌘' : 'Ctrl'
-
-export const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 // Shuffle, repeat, lyrics and volume aren't in the protocol: the iPhone app can't set or share them yet. They stay
 // in place, disabled, so the player keeps the Music app's shape.
@@ -17,13 +14,18 @@ const missing = ' (not available in Comect)'
 
 /** What the player's "…" and a right-click on it offer. Glisse menus have no submenus, so playlists list under a heading. */
 const playerMenu = (app: Store): MenuEntry[] => {
-  const ctx = app.context
+  const ctx = app.context?.kind === 'playlist' ? app.context : null
+  // the phone names the album and artist only of a song in the library: a streamed one has no page to open
+  const { albumId, artistId } = app.playing ?? {}
   const menu: MenuEntry[] = [
-    { label: 'Go to Playlist', icon: <ListMusic />, disabled: !ctx, onSelect: () => ctx && app.go({ view: 'playlists', playlist: ctx.id }) },
+    // iOS doesn't say what the Music app plays from: only a playlist Comect started has a page, as in the Music app
+    ...(ctx ? [{ label: 'Go to Playlist', icon: <ListMusic />, onSelect: () => app.open(ctx) }] : []),
+    { label: 'Go to Album', icon: <Disc3 />, disabled: !albumId, onSelect: () => albumId && app.open({ kind: 'album', id: albumId }) },
+    { label: 'Go to Artist', icon: <MicVocal />, disabled: !artistId, onSelect: () => artistId && app.open({ kind: 'artist', id: artistId }) },
   ]
   if (app.favorite !== null)
     menu.push('separator', { label: app.favorite ? 'Undo Favorite' : 'Favorite', icon: <Star />, onSelect: app.toggleFavorite })
-  // A playlist takes a store ID, which the phone doesn't report: only a song search found has one here.
+  // A playlist takes a store ID: the phone's for a song from Apple Music, else a search match's.
   const lists = app.known ? playlistItems(app, app.known) : []
   return lists.length ? [...menu, 'separator', ...lists] : menu
 }
@@ -249,7 +251,7 @@ function NowPlayingBody({ controls }: { controls?: ReactNode }) {
           <ol>
             {app.queue.slice(0, 3).map((s, i) => (
               <li key={`${s.id}-${i}`} className="flex items-center gap-3 py-1.5">
-                <img src={s.artwork || artwork(seedOf(s.album || s.title))} alt="" className="size-10 rounded-[5px]" />
+                <Cover src={s.artwork} album={s.albumId} seed={s.album || s.title} className="size-10 rounded-[5px]" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px]">{s.title}</div>
                   <div className="truncate text-xs text-muted-foreground">{s.artist}</div>
