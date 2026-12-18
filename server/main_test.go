@@ -222,9 +222,13 @@ func TestCatalog(t *testing.T) {
 		case r.URL.Path == "/search":
 			_, _ = w.Write([]byte(`{"results":[
 				{"wrapperType":"artist","artistId":1293307196,"artistName":"Cypis","primaryGenreName":"Hip-Hop/Rap"},
+				{"wrapperType":"artist","artistId":3296287,"artistName":"Queen","primaryGenreName":"Rock"},
 				{"wrapperType":"track","kind":"song","artistId":1293307196,"collectionId":6807348525,"trackId":6807348526,
 				 "artistName":"Cypis","collectionName":"Studentka - Single","trackName":"Studentka","trackTimeMillis":181500,"trackNumber":1,
-				 "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg"},
+				 "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/s.jpg/100x100bb.jpg"},
+				{"wrapperType":"track","kind":"song","artistId":3296287,"collectionId":1440650428,"trackId":1440650711,
+				 "artistName":"Queen","collectionName":"The Platinum Collection","trackName":"Bohemian Rhapsody",
+				 "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/q.jpg/100x100bb.jpg"},
 				{"wrapperType":"collection","collectionType":"Album","artistId":1293307196,"collectionId":6807348525,
 				 "artistName":"Cypis","collectionName":"Studentka - Single","artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg"},
 				{"wrapperType":"collection","collectionType":"Album","collectionId":5,"artistName":"Various Artists","collectionName":"Hits"}]}`))
@@ -276,9 +280,18 @@ func TestCatalog(t *testing.T) {
 		t.Fatalf("search should make one iTunes call for all three kinds, made %v", c)
 	}
 	want := found{
-		Songs: []song{{ID: "6807348526", Title: "Studentka", Artist: "Cypis", Album: "Studentka - Single",
-			Artwork: "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg", AlbumID: "6807348525", ArtistID: "1293307196", Duration: 181.5, Track: 1}},
-		Artists: []artist{{ID: "1293307196", Name: "Cypis", Genre: "Hip-Hop/Rap", Artwork: "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg"}},
+		Songs: []song{
+			{ID: "6807348526", Title: "Studentka", Artist: "Cypis", Album: "Studentka - Single",
+				Artwork: "https://is1-ssl.mzstatic.com/image/thumb/s.jpg/100x100bb.jpg", AlbumID: "6807348525", ArtistID: "1293307196", Duration: 181.5, Track: 1},
+			{ID: "1440650711", Title: "Bohemian Rhapsody", Artist: "Queen", Album: "The Platinum Collection",
+				Artwork: "https://is1-ssl.mzstatic.com/image/thumb/q.jpg/100x100bb.jpg", AlbumID: "1440650428", ArtistID: "3296287"},
+		},
+		Artists: []artist{
+			// an album's cover before a song's
+			{ID: "1293307196", Name: "Cypis", Genre: "Hip-Hop/Rap", Artwork: "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg"},
+			// no Queen album in the answer: one of its songs' covers
+			{ID: "3296287", Name: "Queen", Genre: "Rock", Artwork: "https://is1-ssl.mzstatic.com/image/thumb/q.jpg/100x100bb.jpg"},
+		},
 		Albums: []album{
 			{ID: "6807348525", Title: "Studentka - Single", Artist: "Cypis", ArtistID: "1293307196", Artwork: "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg"},
 			{ID: "5", Title: "Hits", Artist: "Various Artists"},

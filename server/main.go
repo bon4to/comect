@@ -224,7 +224,8 @@ type album struct {
 	Artwork  string `json:"artwork"`
 }
 
-// An artist. iTunes has no artist pictures: artwork is the cover of one of its albums in the same answer, or empty.
+// An artist. iTunes has no artist pictures: artwork is the cover of one of its albums in the same answer, else of
+// one of its songs, else empty.
 type artist struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
@@ -274,23 +275,32 @@ func songOf(r result) song {
 // sortResults splits one search answer into its songs, artists and albums.
 func sortResults(results []result) found {
 	out := found{Songs: []song{}, Artists: []artist{}, Albums: []album{}}
-	covers := map[string]string{} // an artist's first album cover, by artist ID
+	// an artist's first album cover and first song cover, by artist ID
+	albumCovers, songCovers := map[string]string{}, map[string]string{}
+	first := func(m map[string]string, artist, art string) {
+		if _, ok := m[artist]; !ok && art != "" {
+			m[artist] = art
+		}
+	}
 	for _, r := range results {
 		switch r.Wrapper {
 		case "track":
-			out.Songs = append(out.Songs, songOf(r))
+			s := songOf(r)
+			out.Songs = append(out.Songs, s)
+			first(songCovers, s.ArtistID, s.Artwork)
 		case "collection":
 			a := album{ID: id(r.CollectionID), Title: r.Collection, Artist: r.Artist, ArtistID: id(r.ArtistID), Artwork: r.Artwork}
 			out.Albums = append(out.Albums, a)
-			if _, ok := covers[a.ArtistID]; !ok {
-				covers[a.ArtistID] = a.Artwork
-			}
+			first(albumCovers, a.ArtistID, a.Artwork)
 		case "artist":
 			out.Artists = append(out.Artists, artist{ID: id(r.ArtistID), Name: r.Artist, Genre: r.Genre})
 		}
 	}
 	for i, a := range out.Artists {
-		out.Artists[i].Artwork = covers[a.ID]
+		out.Artists[i].Artwork = albumCovers[a.ID]
+		if out.Artists[i].Artwork == "" {
+			out.Artists[i].Artwork = songCovers[a.ID]
+		}
 	}
 	return out
 }
