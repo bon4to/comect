@@ -27,6 +27,8 @@
 	</dict>
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Comect controls the Music app for your web remote.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Comect scans the pairing QR code shown by your server.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Comect reaches your self-hosted server on this network.</string>
 	<key>UIBackgroundModes</key>

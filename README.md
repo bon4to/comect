@@ -26,23 +26,43 @@ The Music app stays the player. The iPhone app is only middleware: it receives c
 - Search Apple Music, then play now, play next, or add to the end of the queue
 - Play a library playlist, add a song to a playlist
 
-## Run the server
+## Set up
 
-```sh
-export CONNECT_TOKEN=$(openssl rand -hex 24)   # keep this, the phone and browser need it
-docker run -d --restart unless-stopped -p 8080:8080 -e CONNECT_TOKEN ghcr.io/bon4to/comect
-```
+First [install the iPhone app](#install-the-iphone-app). Then pick one:
 
-Other ways:
+### Simple
 
-- **Binary:** download the archive for your system from [Releases](https://github.com/bon4to/comect/releases/latest), unpack it, and run `CONNECT_TOKEN=... ./comect`.
-- **From source:** `docker compose up -d`, or `cd server && CONNECT_TOKEN=... go run .`
+1. Download `comect` for your system from [Releases](https://github.com/bon4to/comect/releases/latest) and unpack it.
+2. Run `./comect`. It prints a link and a QR code.
+3. Open the link on this computer. The web remote opens, already paired.
+4. On the iPhone, open Comect, tap **Scan QR code** and scan the code.
+
+Every start prints the same link and code. To pair another phone or browser later, use **Pair a device** in the web remote.
+
+The token lives in your config folder: `~/Library/Application Support/comect/token` on macOS, `~/.config/comect/token` on Linux, `%AppData%\comect\token` on Windows. Delete it and restart to unpair every device.
+
+First run on macOS: a downloaded binary is blocked until you run `xattr -d com.apple.quarantine comect`. On Windows, allow it through the firewall on private networks.
+
+### Advanced
+
+Set the token and options yourself. With `CONNECT_TOKEN` set, the server saves no token file and prints no pairing link.
 
 | Variable | Default | |
 |---|---|---|
-| `CONNECT_TOKEN` | required | Shared secret for the phone and browser |
+| `CONNECT_TOKEN` | generated | Shared secret for the phone and browser |
 | `CONNECT_ADDR` | `:8080` | Listen address |
 | `CONNECT_COUNTRY` | `us` | Apple Music storefront for search |
+
+Docker:
+
+```sh
+export CONNECT_TOKEN=$(openssl rand -hex 24)   # keep this, the browser needs it once
+docker run -d --restart unless-stopped -p 8080:8080 -e CONNECT_TOKEN ghcr.io/bon4to/comect
+```
+
+Open `http://<server-ip>:8080` (not `localhost`), enter the token, then pair the iPhone with **Pair a device**. Inside Docker the server can't see your network address, so the QR code is only right when the page is opened through it.
+
+From source: `docker compose up -d`, or `cd server && go run .`
 
 Away from home: reach the server through [Tailscale](https://tailscale.com) rather than opening a port. If you do expose it, put it behind HTTPS.
 
@@ -53,9 +73,7 @@ Needs Xcode and an Apple ID (free works, but the app must be reinstalled every 7
 1. `cd ios && xcodegen generate` (`brew install xcodegen`), then open `Connect.xcodeproj`
 2. Target **Connect** → Signing & Capabilities: pick your team, set your own team and bundle ID
 3. Run on your iPhone, allow Apple Music access
-4. Enter the server URL (`http://<server-ip>:8080`) and token, tap Connect
-
-Then open `http://<server-ip>:8080` on your PC and enter the token.
+4. Tap **Scan QR code** and scan the code from the server. Or type the server URL (`http://<server-ip>:8080`) and token, and tap Connect.
 
 ## Limits
 

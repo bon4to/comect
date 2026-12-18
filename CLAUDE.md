@@ -16,6 +16,7 @@ The code is the source of truth; these are the two ends to keep in sync.
 - Phone to browsers: `{"type": "state" | "playlists" | "error"}`, sent by `Bridge`, handled in `handle` in `app.js`. The server replays the latest message of each type to a browser that connects later.
 - IDs travel as strings: a `persistentID` is a UInt64 and does not fit a JavaScript number.
 - Every HTTP route passes through `auth` in `newServer` (`Authorization: Bearer` header, or `?token=` for browser WebSockets).
+- Without `CONNECT_TOKEN` the server generates a token, keeps it in `<user config dir>/comect/token`, and prints pairing links on every start. A pairing link carries the token in the fragment (`/#token=`), which browsers never send to a server; `/api/pair` returns it with a QR code, behind `auth`.
 
 ## Gotchas
 

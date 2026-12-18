@@ -25,6 +25,7 @@ targets:
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSAppleMusicUsageDescription: Comect controls the Music app for your web remote.
+        NSCameraUsageDescription: Comect scans the pairing QR code shown by your server.
         NSLocalNetworkUsageDescription: Comect reaches your self-hosted server on this network.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

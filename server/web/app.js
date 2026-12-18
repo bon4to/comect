@@ -1,5 +1,12 @@
 const $ = (id) => document.getElementById(id);
 
+// a pairing link carries the token in the fragment, which never reaches the server
+const paired = new URLSearchParams(location.hash.slice(1)).get("token");
+if (paired) {
+  localStorage.setItem("connectToken", paired);
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
 let token = localStorage.getItem("connectToken");
 if (!token) {
   token = prompt("Comect token") || "";
@@ -66,6 +73,23 @@ setInterval(() => {
 $("status").onclick = () => {
   localStorage.removeItem("connectToken");
   location.reload();
+};
+$("pairButton").onclick = async () => {
+  const panel = $("pair");
+  if (!panel.hidden) {
+    panel.hidden = true;
+    $("pairButton").setAttribute("aria-expanded", "false");
+    return;
+  }
+  const res = await fetch(`/api/pair?origin=${encodeURIComponent(location.origin)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return handle({ type: "error", message: `Pairing failed: ${res.status}` });
+  const { link, qr } = await res.json();
+  $("pairQR").src = qr;
+  $("pairLink").textContent = link;
+  panel.hidden = false;
+  $("pairButton").setAttribute("aria-expanded", "true");
 };
 $("seek").oninput = () => (seeking = true);
 $("seek").onchange = () => {

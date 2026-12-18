@@ -11,8 +11,17 @@
   <main>
     <header>
       <h1>Comect</h1>
-      <span id="status" class="status">connecting…</span>
+      <div class="actions">
+        <span id="status" class="status">connecting…</span>
+        <button type="button" id="pairButton" aria-expanded="false" aria-controls="pair">Pair a device</button>
+      </div>
     </header>
+
+    <section id="pair" class="pair" hidden>
+      <img id="pairQR" alt="Pairing QR code">
+      <p>On your iPhone, open Comect, tap <strong>Scan QR code</strong> and point it here.
+        To pair another browser, open this link in it:<br><code id="pairLink"></code></p>
+    </section>
 
     <section class="now">
       <img id="art" alt="">
