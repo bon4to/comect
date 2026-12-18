@@ -30,7 +30,7 @@ CI runs these on every pull request. Run the ones for the part you touched befor
 cd server && gofmt -l . && golangci-lint run ./... && go test -race ./...
 
 # web remote
-cd web && npm ci && npm run lint && npm run typecheck && npm run build
+cd web && npm ci && npm run lint && npm run typecheck && npm test && npm run build
 
 # iPhone app (compiles without signing; behaviour needs a real device)
 cd ios && xcodegen generate && xcodebuild build -project Connect.xcodeproj -scheme Connect \

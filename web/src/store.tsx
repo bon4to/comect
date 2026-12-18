@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { artwork, playlistArt, seedOf, starTile } from './lib/art'
+import { image } from './lib/image'
 
 // The protocol, kept in step with ios/Connect/Bridge.swift and server/main.go:
 // - to the phone: {"cmd": ...}, sent through `send` below and handled in Bridge.handle;
@@ -40,8 +41,6 @@ const key = (s: { title: string; artist: string }) => `${s.title}\u0000${s.artis
 export const isFavorites = (p: Playlist) => /^favou?rite songs$/i.test(p.name)
 export const coverOf = (p: Playlist) => (isFavorites(p) ? starTile() : playlistArt(p.id))
 
-/** Artwork comes from the phone (a data URL) and from iTunes (https). Anything else never reaches an <img src>. */
-const image = (url: unknown) => (typeof url === 'string' && /^(data:image\/(jpeg|png);base64,|https:\/\/)/.test(url) ? url : '')
 
 /** An iTunes artwork URL at another size; they end in /100x100bb.jpg. */
 const sized = (url: string, px: number) => url.replace(/\/\d+x\d+bb\./, `/${px}x${px}bb.`)
@@ -219,7 +218,7 @@ function useStore() {
     /** The song playing as search found it: its store ID lets it go to a playlist. */
     known,
     /** The playing song's cover: the phone's, else iTunes', else a drawn one. */
-    art: now.artwork || (known?.artwork && sized(known.artwork, 600)) || artwork(seedOf(now.album || now.title)),
+    art: image(now.artwork) || image(known?.artwork && sized(known.artwork, 600)) || artwork(seedOf(now.album || now.title)),
     /** Shown optimistically from a click until the phone confirms; null hides the star. */
     favorite,
     isCurrent: (s: Song) => !!playing && key(s) === key(playing),

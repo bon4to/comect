@@ -10,7 +10,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint --deny-warnings",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test": "node --test src/lib/*.test.mjs"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
