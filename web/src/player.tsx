@@ -3,7 +3,7 @@ import { Disc3, Ellipsis, ListMusic, MicVocal, ListPlus, MessageSquareQuote, Rep
 import { useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useApp, usePosition, type Store } from './store'
-import { Back, fmt, Forward, Note, PauseFill, PlayFill, playlistItems, SongCover, Tip } from './ui'
+import { Back, fmt, Forward, Note, PauseFill, PlayFill, playlistItems, SongCover, songMenu, Tip } from './ui'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 export const mod = isMac ? '⌘' : 'Ctrl'
@@ -12,22 +12,19 @@ export const mod = isMac ? '⌘' : 'Ctrl'
 // in place, disabled, so the player keeps the Music app's shape.
 const missing = ' (not available in Comect)'
 
-/** What the player's "…" and a right-click on it offer. Glisse menus have no submenus, so playlists list under a heading. */
+/** What the player's "…" and a right-click on it offer: a listed song's menu, but Play, as it plays already. */
 const playerMenu = (app: Store): MenuEntry[] => {
   const ctx = app.context?.kind === 'playlist' ? app.context : null
-  // the phone names the album and artist only of a song in the library: a streamed one has no page to open
-  const { albumId, artistId } = app.playing ?? {}
-  const menu: MenuEntry[] = [
-    // iOS doesn't say what the Music app plays from: only a playlist Comect started has a page, as in the Music app
-    ...(ctx ? [{ label: 'Go to Playlist', icon: <ListMusic />, onSelect: () => app.open(ctx) }] : []),
-    { label: 'Go to Album', icon: <Disc3 />, disabled: !albumId, onSelect: () => albumId && app.open({ kind: 'album', id: albumId }) },
-    { label: 'Go to Artist', icon: <MicVocal />, disabled: !artistId, onSelect: () => artistId && app.open({ kind: 'artist', id: artistId }) },
-  ]
-  if (app.favorite !== null)
-    menu.push('separator', { label: app.favorite ? 'Undo Favorite' : 'Favorite', icon: <Star />, onSelect: app.toggleFavorite })
-  // A playlist takes a store ID: the phone's for a song from Apple Music, else a search match's.
-  const lists = app.known ? playlistItems(app, app.known) : []
-  return lists.length ? [...menu, 'separator', ...lists] : menu
+  // iOS doesn't say what the Music app plays from: only a playlist Comect started has a page, as in the Music app
+  const go: MenuEntry[] = ctx ? [{ label: 'Go to Playlist', icon: <ListMusic />, onSelect: () => app.open(ctx) }, 'separator'] : []
+  // an iPhone app too old to name the song leaves nothing to act on
+  const song: MenuEntry[] = app.known
+    ? songMenu(app, app.known, null)
+    : [
+        { label: 'Go to Album', icon: <Disc3 />, disabled: true },
+        { label: 'Go to Artist', icon: <MicVocal />, disabled: true },
+      ]
+  return [...go, ...song]
 }
 
 // The capsule's buttons are flat icons on its one glass, as a toolbar group's are: they reuse Glisse's
@@ -235,6 +232,8 @@ function NowPlayingBody({ controls }: { controls?: ReactNode }) {
           </Tip>
         )}
         {lists.length > 0 && <Menu aria-label="Add to Playlist" icon={<ListPlus />} items={lists.slice(1)} align="end" />}
+        {/* the playlists have the button beside it: without them the menu fits in a phone's sheet */}
+        {c && <Menu aria-label="More" items={lists.length ? playerMenu(app).slice(0, -lists.length - 1) : playerMenu(app)} align="end" />}
       </div>
       {controls}
 

@@ -54,7 +54,8 @@ export type NowPlaying = {
   favorite?: boolean | null
   /** The song's Apple Music store ID, '' when it has none (a song not from Apple Music). Missing from older iPhone apps. */
   storeId?: string
-  /** Set when the song is in the library: a streamed one has no album or artist page. */
+  /** Set when the song is in the library: a streamed one has no album or artist page. `itemId` is its persistentID. */
+  itemId?: string
   albumId?: string
   artistId?: string
 }
@@ -364,9 +365,14 @@ function useStore() {
 
   const playing = now.title ? now : null
   const match = playing ? seen.get(key(playing)) : undefined
-  // The phone's store ID is exact; a search match by title and artist stands in when it sends none.
-  const known: Song | undefined =
-    playing?.storeId ? { id: playing.storeId, title: playing.title, artist: playing.artist, album: playing.album, artwork: match?.artwork ?? '' } : match
+  // The song playing as a listed song, so it takes the same actions: the library's when the phone finds it there,
+  // else Apple Music's by store ID, else a search match by title and artist.
+  const named = playing && { title: playing.title, artist: playing.artist, album: playing.album }
+  const known: Song | undefined = playing?.itemId
+    ? { ...named!, id: playing.itemId, library: true, artwork: '', albumId: playing.albumId, artistId: playing.artistId }
+    : playing?.storeId
+      ? { ...match, ...named!, id: playing.storeId, artwork: match?.artwork ?? '' }
+      : match
   // null hides the star: nothing plays, or the iPhone app predates it
   const favorite = now.favorite == null ? null : (favoritePending ?? now.favorite)
 
@@ -397,7 +403,7 @@ function useStore() {
     /** What plays on the iPhone, or null when nothing does. */
     playing,
     stateAt,
-    /** The song playing as a catalog song, when its store ID is known: from the phone, or from a search. It can go to a playlist. */
+    /** The song playing as a listed song, when the phone or a search names it: it takes a listed song's actions. */
     known,
     /** The playing song's cover: the phone's, else iTunes', else a drawn one. */
     art: image(now.artwork) || image(known?.artwork && sized(known.artwork, 600)) || artwork(seedOf(now.album || now.title)),

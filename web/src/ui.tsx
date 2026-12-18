@@ -96,11 +96,14 @@ export const playlistItems = (app: Store, song: Song): MenuEntry[] =>
       ]
     : []
 
-/** A song's "…" menu and right-click. `play` plays it where it is listed: in its playlist, album or artist. */
-export const songMenu = (app: Store, song: Song, play = () => app.play(song)): MenuEntry[] => {
+/**
+ * A song's "…" menu and right-click. `play` plays it where it is listed: in its playlist, album or artist. null
+ * leaves Play out, for the song playing.
+ */
+export const songMenu = (app: Store, song: Song, play: (() => void) | null = () => app.play(song)): MenuEntry[] => {
   const { albumId, artistId } = song
   const menu: MenuEntry[] = [
-    { label: 'Play', icon: <Play />, onSelect: play },
+    ...(play ? [{ label: 'Play', icon: <Play />, onSelect: play }] : []),
     { label: 'Play Next', icon: <ListStart />, onSelect: () => app.playNext(song) },
     { label: 'Play Later', icon: <ListEnd />, onSelect: () => app.playLater(song) },
   ]

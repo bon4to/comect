@@ -85,7 +85,8 @@ enum Library {
     /// The album and artist of the song playing, when it is in the library; a streamed song has neither to open.
     static func ids(of item: MPMediaItem) -> [String: String] {
         guard self.item(String(item.persistentID)) != nil else { return [:] }
-        var ids: [String: String] = [:]
+        // "itemId" lets the remote treat the song playing as a listed one: queue it, add it to a playlist
+        var ids = ["itemId": String(item.persistentID)]
         if item.albumPersistentID != 0 { ids["albumId"] = String(item.albumPersistentID) }
         if item.artistPersistentID != 0 { ids["artistId"] = String(item.artistPersistentID) }
         return ids

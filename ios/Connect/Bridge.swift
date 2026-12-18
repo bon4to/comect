@@ -251,7 +251,7 @@ final class Bridge: ObservableObject {
             // the Apple Music ID that playlists take; a song not from Apple Music has "0"
             "storeId": item.map { $0.playbackStoreID == "0" ? "" : $0.playbackStoreID } ?? "",
         ]
-        if item != nil { state.merge(libraryIDs) { a, _ in a } } // "albumId", "artistId": Go to Album and Go to Artist
+        if item != nil { state.merge(libraryIDs) { a, _ in a } } // "itemId", "albumId", "artistId": the library's IDs
         send(state)
     }
 
