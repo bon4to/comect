@@ -393,6 +393,7 @@ function Detail({ c }: { c: Collection }) {
         key={c.id}
         name={name}
         songs={songs}
+        hero={<Cover album={app.artists?.items.find((a) => a.id === c.id)?.album} seed={name} backdrop className={heroArt} />}
         buttons={collectionButtons(app, c, name)}
         body={body}
         tile={(id, s) => {
@@ -442,6 +443,12 @@ function Detail({ c }: { c: Collection }) {
   )
 }
 
+/** An artist's picture at the top of its page: edge to edge on a phone, as the Music app shows it there. */
+const heroArt = 'aspect-square w-full rounded-xl object-cover shadow-[0_16px_40px_rgb(0_0_0/0.35)] max-[600px]:rounded-none max-[600px]:shadow-none'
+
+/** A catalog picture's tiny copy, for a backdrop. */
+const tiny = (url: string) => url.replace(/\/\d+x\d+(bb|cc)\.(jpg|png)$/, '/40x40$1.$2')
+
 /** How many songs an artist page lists before "See More", so its albums stay in reach. */
 const artistSongs = 5
 
@@ -453,6 +460,10 @@ function ArtistPage(props: {
   name: string
   songs: Song[]
   top?: boolean
+  /** The artist's picture, square, shown large as the Music app on the iPhone does. */
+  hero: ReactNode
+  /** A tiny copy of the picture, scaled up behind it on wide screens. */
+  backdrop?: string
   buttons: ReactNode
   body: (cap?: number) => ReactNode
   tile: (id: string, first: Song) => ReactNode
@@ -466,9 +477,24 @@ function ArtistPage(props: {
   const n = props.songs.length
   return (
     <div>
-      <PageTitle title={props.name} sub={n ? `${albums.length} ${albums.length === 1 ? 'album' : 'albums'}, ${n} ${n === 1 ? 'song' : 'songs'}` : undefined}>
-        {props.buttons}
-      </PageTitle>
+      {/* under the toolbar, as on the iPhone: the scroll view's top padding is taken back */}
+      <header className="relative isolate -mx-8 mt-[calc(-1*var(--lg-edge-top-size,0px)-0.25rem)] mb-8 overflow-hidden pt-[calc(var(--lg-edge-top-size,0px)+1.5rem)] pb-2 text-center max-[600px]:-mx-4 max-[600px]:mt-[calc(-1*var(--lg-edge-top-size,0px))] max-[600px]:pt-0">
+        {props.backdrop && (
+          <>
+            {/* the browser's smoothing blurs a tiny copy scaled up, with no filter to redraw while the page scrolls */}
+            <img src={props.backdrop} alt="" aria-hidden className="absolute inset-0 -z-10 size-full scale-110 object-cover opacity-50 max-[600px]:hidden" />
+            <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-b from-transparent to-background max-[600px]:hidden" />
+          </>
+        )}
+        <div className="mx-auto w-[min(340px,55vw)] max-[600px]:w-full">{props.hero}</div>
+        <h1 className="mt-5 px-4 text-[34px] leading-tight font-bold tracking-tight">{props.name}</h1>
+        {n > 0 && (
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
+            {albums.length} {albums.length === 1 ? 'album' : 'albums'}, {n} {n === 1 ? 'song' : 'songs'}
+          </p>
+        )}
+        <div className="mt-4 flex justify-center">{props.buttons}</div>
+      </header>
       <section className="mb-10">
         <h2 className="mb-1 text-[17px] font-bold">{props.top ? 'Top Songs' : 'Songs'}</h2>
         {props.body(cap)}
@@ -513,6 +539,8 @@ function CatalogDetail({ c }: { c: Collection }) {
     ) : (
       <Empty>No songs here.</Empty>
     )
+  // an artist without a picture of its own shows its top song's cover
+  const art = page?.artwork || image(songs[0]?.artwork && sized(songs[0].artwork, 1000))
   if (c.kind === 'artist')
     return (
       <ArtistPage
@@ -520,6 +548,8 @@ function CatalogDetail({ c }: { c: Collection }) {
         top
         name={name}
         songs={songs}
+        hero={<Cover src={art} seed={name || c.id} backdrop className={heroArt} />}
+        backdrop={art ? tiny(art) : undefined}
         buttons={buttons}
         body={body}
         tile={(id, s) => <Tile key={id} title={s.album} src={image(s.artwork && sized(s.artwork, 400))} onOpen={() => app.open({ kind: 'album', id }, true)} />}
