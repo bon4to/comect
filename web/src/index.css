@@ -148,6 +148,12 @@
   background: var(--border);
 }
 
+/* Menus highlight the item under the pointer in the accent, with a white label, as macOS menus do. */
+.lg-menu-card,
+.lg-combobox-card { --lg-highlight: var(--lg-fill); }
+.lg-menu-item:is(:hover, :focus-visible):not(:disabled),
+.lg-combobox-option[data-active] { color: #fff; }
+
 /* Glisse draws every button's icon at 20px, the size for its 40px buttons. A small button's icon sits near its label's
    size, as in macOS. */
 .lg-button[data-size="sm"] > svg { width: 15px; height: 15px; }
