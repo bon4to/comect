@@ -119,7 +119,9 @@ func search(w http.ResponseWriter, r *http.Request, country string) {
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(out)
+	if err := json.NewEncoder(w).Encode(out); err != nil {
+		log.Printf("search: write response: %v", err)
+	}
 }
 
 // hub links one phone to any number of web remotes.
@@ -227,7 +229,8 @@ func (h *hub) broadcast(msg []byte) {
 func write(ctx context.Context, c *websocket.Conn, msg []byte) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	c.Write(ctx, websocket.MessageText, msg)
+	// a failed write means a dead client; its read loop notices and cleans up
+	_ = c.Write(ctx, websocket.MessageText, msg)
 }
 
 // keepAlive drops a phone whose connection died silently, so remotes see it offline.

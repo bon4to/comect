@@ -28,7 +28,12 @@ func TestRelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	phone.Write(ctx, websocket.MessageText, []byte(`{"type":"state","title":"A"}`))
+	write := func(c *websocket.Conn, msg string) {
+		if err := c.Write(ctx, websocket.MessageText, []byte(msg)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(phone, `{"type":"state","title":"A"}`)
 	time.Sleep(50 * time.Millisecond) // let the hub store it before the remote joins
 
 	remote, _, err := websocket.Dial(ctx, ws+"?token=secret", nil)
@@ -49,7 +54,7 @@ func TestRelay(t *testing.T) {
 		t.Fatalf("remote replay: %s", got)
 	}
 
-	remote.Write(ctx, websocket.MessageText, []byte(`{"cmd":"next"}`))
+	write(remote, `{"cmd":"next"}`)
 	if got := read(phone); got != `{"cmd":"next"}` {
 		t.Fatalf("phone got: %s", got)
 	}
