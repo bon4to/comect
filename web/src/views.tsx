@@ -471,11 +471,15 @@ function ArtistPage(props: {
   const albums = [...new Map(props.songs.filter((s) => s.albumId).map((s) => [s.albumId!, s])).entries()].filter(([, s]) => matches(app.find, s.album))
   const n = props.songs.length
   return (
-    <div>
-      {/* under the toolbar, as on the iPhone: the scroll view's top padding is taken back */}
-      <header className="relative isolate -mx-8 mt-[calc(-1*var(--lg-edge-top-size,0px)-0.25rem)] mb-8 flex min-h-[min(68vh,540px)] flex-col justify-end overflow-hidden pt-[calc(var(--lg-edge-top-size,0px)+1.5rem)] pb-2 text-center max-[600px]:-mx-4 max-[600px]:mt-[calc(-1*var(--lg-edge-top-size,0px))] max-[600px]:min-h-[100vw]">
-        <div className="absolute inset-0 -z-10">{props.hero}</div>
-        <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-b from-transparent from-35% via-background/70 via-75% to-background" />
+    <div className="isolate [--hero:min(68vh,540px)] max-[600px]:[--hero:100vw]">
+      {/* Pinned under the toolbar while the page scrolls over it, so it seems to slide down. The scroll view's top
+          padding is taken back, as sticky counts from inside it; sticky is drawn off the main thread, so the scroll
+          stays smooth. */}
+      <div className="sticky top-[calc(-1*var(--lg-edge-top-size,0px))] -z-10 -mx-8 mt-[calc(-1*var(--lg-edge-top-size,0px)-0.25rem)] -mb-[var(--hero)] flex h-[var(--hero)] justify-center max-[600px]:-mx-4 max-[600px]:mt-[calc(-1*var(--lg-edge-top-size,0px))]">
+        {/* a wide window shows more of the picture through a narrower frame, its sides fading out */}
+        <div className="h-full w-full max-w-[860px] mask-x-from-85% mask-x-to-100% max-[600px]:mask-none">{props.hero}</div>
+      </div>
+      <header className="hero-fade -mx-8 flex min-h-[var(--hero)] flex-col justify-end pt-[calc(var(--lg-edge-top-size,0px)+1.5rem)] pb-2 text-center max-[600px]:-mx-4">
         <h1 className="px-4 text-[34px] leading-tight font-bold tracking-tight">{props.name}</h1>
         {n > 0 && (
           <p className="mt-0.5 text-[13px] text-muted-foreground">
@@ -484,21 +488,24 @@ function ArtistPage(props: {
         )}
         <div className="mt-4 flex justify-center">{props.buttons}</div>
       </header>
-      <section className="mb-10">
-        <h2 className="mb-1 text-[17px] font-bold">{props.top ? 'Top Songs' : 'Songs'}</h2>
-        {props.body(cap)}
-        {cap && n > cap && (
-          <button type="button" onClick={() => setAll(true)} className="mt-2 px-2 text-[13px] font-medium text-brand hover:underline">
-            See More
-          </button>
-        )}
-      </section>
-      {albums.length > 0 && (
+      {/* opaque, to hide the pinned picture as it passes under */}
+      <div className="-mx-8 bg-background px-8 pt-8 max-[600px]:-mx-4 max-[600px]:px-4">
         <section className="mb-10">
-          <h2 className="mb-3 text-[17px] font-bold">Albums</h2>
-          <Grid items={albums}>{([id, first]) => props.tile(id, first)}</Grid>
+          <h2 className="mb-1 text-[17px] font-bold">{props.top ? 'Top Songs' : 'Songs'}</h2>
+          {props.body(cap)}
+          {cap && n > cap && (
+            <button type="button" onClick={() => setAll(true)} className="mt-2 px-2 text-[13px] font-medium text-brand hover:underline">
+              See More
+            </button>
+          )}
         </section>
-      )}
+        {albums.length > 0 && (
+          <section className="mb-10">
+            <h2 className="mb-3 text-[17px] font-bold">Albums</h2>
+            <Grid items={albums}>{([id, first]) => props.tile(id, first)}</Grid>
+          </section>
+        )}
+      </div>
     </div>
   )
 }
