@@ -68,10 +68,17 @@ const minutes = (songs: Song[]) => Math.round(songs.reduce((t, s) => t + (s.dura
 // ---------------------------------------------------------------- Search
 
 /** A titled row of tiles that scrolls sideways, as the Music app's search shows artists and albums. */
-function Shelf({ title, children }: { title: string; children: ReactNode }) {
+function Shelf({ title, onMore, children }: { title: string; onMore?: () => void; children: ReactNode }) {
   return (
     <section className="mb-9">
-      <h2 className="mb-3 text-[17px] font-bold">{title}</h2>
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 className="text-[17px] font-bold">{title}</h2>
+        {onMore && (
+          <button type="button" onClick={onMore} className="text-[13px] font-medium text-brand hover:underline">
+            See All
+          </button>
+        )}
+      </div>
       {/* no "…" menu on these tiles: Glisse menus open inside their row and would be cut off */}
       <div className="no-scrollbar -mx-8 flex snap-x gap-5 overflow-x-auto scroll-px-8 px-8 pb-2 max-[600px]:-mx-4 max-[600px]:gap-3 max-[600px]:scroll-px-4 max-[600px]:px-4">
         {children}
@@ -83,9 +90,9 @@ function Shelf({ title, children }: { title: string; children: ReactNode }) {
 const shelfTile = 'w-[176px] shrink-0 snap-start max-[600px]:w-[140px]'
 
 /** A search's shape while it waits out the debounce and the catalog: an Artists and an Albums shelf over songs. */
-function SearchSkeleton() {
+function SearchSkeleton({ label = 'Searching' }: { label?: string }) {
   return (
-    <div aria-busy="true" aria-label="Searching">
+    <div aria-busy="true" aria-label={label}>
       {[true, false].map((round) => (
         <section key={String(round)} className="mb-9">
           <Skeleton className="mb-3 h-4 w-20" />
@@ -102,6 +109,54 @@ function SearchSkeleton() {
       ))}
       <Skeleton className="mb-3 h-4 w-16" />
       <SkeletonRows n={6} />
+    </div>
+  )
+}
+
+/** How many tiles a Browse shelf shows before its See All. */
+const shelfMax = 12
+
+/** Search before a query. The Music app offers categories to browse there; Comect offers the iPhone's library. */
+function Browse() {
+  const app = useApp()
+  useRequest(!app.albums, 'albums')
+  useRequest(!app.artists, 'artists')
+  const lists = app.playlists ?? []
+  const albums = app.albums?.items ?? []
+  const artists = app.artists?.items ?? []
+  if (!lists.length && !albums.length && !artists.length)
+    return app.link === 'offline' ? (
+      <Empty>Search the catalog for artists, albums and songs. Your library shows here once the iPhone connects.</Empty>
+    ) : (
+      <SearchSkeleton label="Loading your library" />
+    )
+  return (
+    <div>
+      {lists.length > 0 && (
+        <Shelf title="Playlists" onMore={() => app.go({ view: 'playlists' })}>
+          {lists.slice(0, shelfMax).map((p) => {
+            const c: Collection = { kind: 'playlist', id: p.id }
+            return <Tile key={p.id} className={shelfTile} title={p.name} src={coverOf(p)} onOpen={() => app.open(c)} onPlay={() => app.playCollection(c, p.name)} />
+          })}
+        </Shelf>
+      )}
+      {albums.length > 0 && (
+        <Shelf title="Albums" onMore={() => app.go({ view: 'albums' })}>
+          {albums.slice(0, shelfMax).map((a) => {
+            const c: Collection = { kind: 'album', id: a.id }
+            return (
+              <Tile key={a.id} className={shelfTile} title={a.title} sub={a.artist} album={a.id} onOpen={() => app.open(c)} onPlay={() => app.playCollection(c, a.title)} />
+            )
+          })}
+        </Shelf>
+      )}
+      {artists.length > 0 && (
+        <Shelf title="Artists" onMore={() => app.go({ view: 'artists' })}>
+          {artists.slice(0, shelfMax).map((a) => (
+            <Tile key={a.id} round className={shelfTile} title={a.name} sub={a.genre} album={a.album} onOpen={() => app.open({ kind: 'artist', id: a.id })} />
+          ))}
+        </Shelf>
+      )}
     </div>
   )
 }
@@ -141,7 +196,7 @@ function SearchView() {
         sub={q.length < minSearch ? undefined : app.searching ? `Searching the catalog for “${q}”…` : `Results for “${found.q}” in the catalog`}
       />
       {q.length < minSearch ? (
-        <Empty>Search the catalog for artists, albums and songs to play on your iPhone.</Empty>
+        <Browse />
       ) : app.searching ? (
         <SearchSkeleton />
       ) : r.order.length ? (
