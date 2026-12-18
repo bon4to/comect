@@ -13,6 +13,13 @@ h1 { font-size: 20px; margin: 0; }
 h2 { font-size: 16px; margin: 24px 0 8px; }
 .status { font-size: 13px; color: var(--muted); }
 .status.online { color: #2bb24c; }
+.actions { display: flex; align-items: center; gap: 10px; }
+
+.pair { display: flex; gap: 16px; align-items: center; margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.pair[hidden] { display: none; }
+.pair img { width: 160px; height: 160px; flex: none; image-rendering: pixelated; }
+.pair p { margin: 0; }
+.pair code { font-size: 12px; word-break: break-all; }
 
 .now { display: flex; gap: 16px; margin: 20px 0; }
 #art { width: 140px; height: 140px; border-radius: 8px; background: var(--line); object-fit: cover; flex: none; }
@@ -41,6 +48,6 @@ input[type=search] { width: 100%; }
 .error { color: var(--accent); }
 
 @media (max-width: 480px) {
-  .now { flex-direction: column; }
+  .now, .pair { flex-direction: column; }
   #art { width: 100%; height: auto; aspect-ratio: 1; }
 }
