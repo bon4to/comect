@@ -88,7 +88,8 @@ function LibraryHead() {
     <>
       <PageTitle title="Library" />
       <SegmentedControl
-        className="mb-5 w-full"
+        // Glisse sizes its segments at 84px each; these fill the page's width, less its 1rem margins
+        className="mb-5 w-full [--lg-tab-width:calc((100vw_-_2rem)/3)]"
         aria-label="Library"
         items={libraryViews.map((v) => ({ value: v, label: v === 'playlists' ? 'Playlists' : titles[v]! }))}
         value={app.route.view}
