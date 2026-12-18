@@ -10,7 +10,7 @@ test('keeps the artwork the phone and iTunes send', () => {
 })
 
 test('drops anything else', () => {
-  for (const url of ['javascript:alert(1)', 'data:text/html;base64,PHNjcmlwdD4=', 'data:image/svg+xml;base64,PHN2Zz4=', 'http://x/y.jpg', 'data:image/jpeg;base64,abc"onerror=x', 42, undefined]) {
+  for (const url of ['javascript:alert(1)', 'data:text/html;base64,PHNjcmlwdD4=', 'data:image/svg+xml;base64,PHN2Zz4=', 'http://x/y.jpg', 'https://evil.example/a.jpg', 'https://is1-ssl.mzstatic.com.evil.example/a.jpg', 'data:image/jpeg;base64,abc"onerror=x', 42, undefined]) {
     assert.equal(image(url), '', String(url))
   }
 })
