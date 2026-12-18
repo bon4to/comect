@@ -170,3 +170,9 @@
 /* 3. Glass bends what's under it with an SVG filter, redrawn each frame while rows move beneath. While something
       scrolls it frosts instead, as Glisse's glass does outside Chromium, and bends again once it stops. */
 .scrolling .lg-glass { --lg-filter: var(--lg-finish) !important; }
+/* 4. Glisse hides a scroll view's own scrollbar and keeps a stand-in beside it in step from JS, both ways. Under
+      Firefox's async scrolling the view reports a stale position, so the stand-in wrote it back mid-scroll, cutting
+      each wheel gesture short (in Zen, 60 wheel ticks went 2000px instead of 2972px). The view keeps its own
+      scrollbar instead; thin, so Chromium takes it over the hiding ::-webkit-scrollbar rule. */
+.lg-scroll > .lg-scroller { display: none !important; }
+.lg-scroll[data-soften] > :first-child { scrollbar-width: thin; margin-inline-end: 0; }
