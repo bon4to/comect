@@ -1,4 +1,6 @@
-# Builds the server binaries attached to each GitHub release. Release notes come from git-cliff.
+# Builds the server binaries attached to each GitHub release.
+# Release notes come from git-cliff through --release-notes. Leave the changelog step enabled:
+# it is the step that loads that file, and disabling it publishes an empty release body.
 version: 2
 project_name: comect
 
@@ -30,6 +32,3 @@ archives:
 
 checksum:
   name_template: checksums.txt
-
-changelog:
-  disable: true
