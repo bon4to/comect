@@ -100,6 +100,8 @@ function ProgressLine() {
 /** The playing song's cover, or an empty tile with a note when nothing plays. */
 function Art({ className }: { className: string }) {
   const app = useApp()
+  // the phone's state hasn't come yet
+  if (!app.playing && app.link === 'connecting') return <span className={cn('block animate-pulse bg-muted', className)} />
   if (!app.playing)
     return (
       <span className={cn('grid place-items-center bg-foreground/10 text-muted-foreground', className)}>

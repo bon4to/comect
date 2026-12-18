@@ -254,14 +254,24 @@ export function useGrow(total: number, step = 150) {
 
 /**
  * A cover: `src` when there is one (iTunes'), else the album's from the phone, asked for once it scrolls into view.
- * Grey while it comes; a drawn one when there is none.
+ * Shimmering while it comes or downloads; a drawn one when there is none.
  */
 export function Cover({ src, album, seed, backdrop, className }: { src?: string; album?: string; seed: string; backdrop?: boolean; className?: string }) {
   const app = useApp()
   const [ref, thumb] = useThumb(src ? undefined : album, app.link === 'connected')
   const shown = src || (album && thumb === undefined ? '' : thumb || artwork(seedOf(seed)))
+  // a picture still downloading shimmers as a skeleton does, until it arrives or fails
+  const [loaded, setLoaded] = useState('')
   return shown ? (
-    <img ref={ref} data-glisse-backdrop={backdrop ? '' : undefined} src={shown} alt="" className={className} />
+    <img
+      ref={ref}
+      data-glisse-backdrop={backdrop ? '' : undefined}
+      src={shown}
+      alt=""
+      onLoad={() => setLoaded(shown)}
+      onError={() => setLoaded(shown)}
+      className={cn(className, loaded !== shown && 'animate-pulse bg-muted')}
+    />
   ) : (
     // the phone's cover is on its way: shimmer as skeletons do
     <span ref={ref} className={cn('block animate-pulse bg-muted', className)} />

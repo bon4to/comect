@@ -398,7 +398,14 @@ function Detail({ c }: { c: Collection }) {
         key={c.id}
         name={name}
         songs={songs}
-        hero={(copy) => <Cover album={app.artists?.items.find((a) => a.id === c.id)?.album} seed={name} backdrop={!copy} className={heroArt} />}
+        // the Artists list names the artist's cover, and a song's album stands in until it loads
+        hero={(copy) =>
+          page === undefined ? (
+            <Skeleton className={heroArt} />
+          ) : (
+            <Cover album={app.artists?.items.find((a) => a.id === c.id)?.album ?? songs[0]?.albumId} seed={name} backdrop={!copy} className={heroArt} />
+          )
+        }
         buttons={collectionButtons(app, c, name)}
         body={body}
         tile={(id, s) => {
