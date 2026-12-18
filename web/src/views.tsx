@@ -393,7 +393,7 @@ function Detail({ c }: { c: Collection }) {
         key={c.id}
         name={name}
         songs={songs}
-        hero={<Cover album={app.artists?.items.find((a) => a.id === c.id)?.album} seed={name} backdrop className={heroArt} />}
+        hero={(copy) => <Cover album={app.artists?.items.find((a) => a.id === c.id)?.album} seed={name} backdrop={!copy} className={heroArt} />}
         buttons={collectionButtons(app, c, name)}
         body={body}
         tile={(id, s) => {
@@ -457,8 +457,8 @@ function ArtistPage(props: {
   name: string
   songs: Song[]
   top?: boolean
-  /** The artist's picture, behind the name and fading into the page. */
-  hero: ReactNode
+  /** The artist's picture, behind the name and fading into the page. A `copy` is drawn blurred, for the sides. */
+  hero: (copy?: boolean) => ReactNode
   buttons: ReactNode
   body: (cap?: number) => ReactNode
   tile: (id: string, first: Song) => ReactNode
@@ -475,9 +475,17 @@ function ArtistPage(props: {
       {/* Pinned under the toolbar while the page scrolls over it, so it seems to slide down. The scroll view's top
           padding is taken back, as sticky counts from inside it; sticky is drawn off the main thread, so the scroll
           stays smooth. */}
-      <div className="sticky top-[calc(-1*var(--lg-edge-top-size,0px))] -z-10 -mx-8 mt-[calc(-1*var(--lg-edge-top-size,0px)-0.25rem)] -mb-[var(--hero)] flex h-[var(--hero)] justify-center max-[600px]:-mx-4 max-[600px]:mt-[calc(-1*var(--lg-edge-top-size,0px))]">
-        {/* a wide window shows more of the picture through a narrower frame, its sides fading out */}
-        <div className="h-full w-full max-w-[860px] mask-x-from-85% mask-x-to-100% max-[600px]:mask-none">{props.hero}</div>
+      <div className="sticky top-[calc(-1*var(--lg-edge-top-size,0px))] -z-10 -mx-8 mt-[calc(-1*var(--lg-edge-top-size,0px)-0.25rem)] -mb-[var(--hero)] h-[var(--hero)] overflow-hidden max-[600px]:-mx-4 max-[600px]:mt-[calc(-1*var(--lg-edge-top-size,0px))]">
+        {/* A wide window shows more of the picture through a narrower frame. Beyond it the picture mirrors itself out
+            to the edges, blurred as one, so the seams don't show; the frame's sides fade into that. */}
+        <div aria-hidden className="absolute inset-0 blur-2xl max-[600px]:hidden">
+          <div className="absolute inset-y-0 left-1/2 w-full max-w-[860px] -translate-x-1/2">
+            {props.hero(true)}
+            <div className="absolute inset-y-0 right-full w-full -scale-x-100">{props.hero(true)}</div>
+            <div className="absolute inset-y-0 left-full w-full -scale-x-100">{props.hero(true)}</div>
+          </div>
+        </div>
+        <div className="relative mx-auto h-full w-full max-w-[860px] mask-x-from-85% mask-x-to-100% max-[600px]:mask-none">{props.hero()}</div>
       </div>
       <header className="hero-fade -mx-8 flex min-h-[var(--hero)] flex-col justify-end pt-[calc(var(--lg-edge-top-size,0px)+1.5rem)] pb-2 text-center max-[600px]:-mx-4">
         <h1 className="px-4 text-[34px] leading-tight font-bold tracking-tight">{props.name}</h1>
@@ -544,7 +552,7 @@ function CatalogDetail({ c }: { c: Collection }) {
         top
         name={name}
         songs={songs}
-        hero={<Cover src={art} seed={name || c.id} backdrop className={heroArt} />}
+        hero={(copy) => <Cover src={art} seed={name || c.id} backdrop={!copy} className={heroArt} />}
         buttons={buttons}
         body={body}
         tile={(id, s) => <Tile key={id} title={s.album} src={image(s.artwork && sized(s.artwork, 400))} onOpen={() => app.open({ kind: 'album', id }, true)} />}
