@@ -16,7 +16,7 @@ Control the Music app on your iPhone from any browser. Self-hosted and free: no 
 ## Features
 
 - Now playing with artwork, play/pause, previous/next and seek
-- Search Apple Music, then play now, play next or add to the end of the queue
+- Search Apple Music for artists, albums and songs, then play now, play next or add to the end of the queue
 - Browse your library's playlists, albums and artists, and play any of them from the top, shuffled or from one song
 - Add a song to a playlist, or go from the song playing to its album or artist
 - Pair the phone and browsers by scanning a QR code
