@@ -1,4 +1,4 @@
-# Comect
+# Comekt
 
 Self-hosted remote for Apple Music. The iPhone's Music app stays the player; `ios/` is middleware that obeys the server; `server/` relays WebSocket messages and serves the web remote, which is built from `web/`.
 
@@ -23,15 +23,15 @@ The code is the source of truth; these are the two ends to keep in sync.
 - The catalog (`server/main.go`, the public iTunes Search API, about 20 calls a minute per IP): `/api/search?q=` answers `{songs, artists, albums}` from one iTunes call, and `/api/lookup?id=` (a store ID, digits only) a catalog album or artist with its songs. The remote ranks the answer itself (`rank` in `web/src/lib/rank.ts`): it hides weak matches and puts the section with the best match first. Catalog songs carry store IDs as `id`, `albumId` and `artistId`. No command queues several store IDs, so a catalog album's Play plays its first song; never send `playCollection` with a store ID.
 - IDs travel as strings: a `persistentID` is a UInt64 and does not fit a JavaScript number.
 - Every HTTP route passes through `auth` in `newServer` (`Authorization: Bearer` header, or `?token=` for browser WebSockets).
-- Without `CONNECT_TOKEN` the server generates a token, keeps it in `<user config dir>/comect/token`, and prints pairing links on every start. A pairing link carries the token in the fragment (`/#token=`), which browsers never send to a server; `/api/pair` returns it with a QR code, behind `auth`.
+- Without `COMEKT_TOKEN` the server generates a token, keeps it in `<user config dir>/comekt/token`, and prints pairing links on every start. A pairing link carries the token in the fragment (`/#token=`), which browsers never send to a server; `/api/pair` returns it with a QR code, behind `auth`.
 - The remote keeps its page in the fragment too (`#/search/artist/<id>`, `web/src/lib/route.ts`), so a reload stays on it. It reads a pairing token first, then replaces the fragment with the page, so the token never stays in the address bar.
 
 ## Gotchas
 
-- `ios/Connect.xcodeproj` is generated. Change `ios/project.yml`, then run `xcodegen generate` in `ios/`; edits made in Xcode's settings UI disappear on the next generate.
+- `ios/Comekt.xcodeproj` is generated. Change `ios/project.yml`, then run `xcodegen generate` in `ios/`; edits made in Xcode's settings UI disappear on the next generate.
 - iOS behaviour is only verifiable on a real iPhone. An unsigned `xcodebuild` proves it compiles; report device behaviour as unverified until the user has tried it.
 - Favorites (the star) use MediaPlayer's private favorite request in `ios/Connect/Favorites.swift`, because the public API has none on a free Apple ID. Re-test it on a device after major iOS updates.
-- iOS exposes the current song only. The Music app's Up Next list is unreadable, so the web remote's queue shows only what Comect queued, tracked in the browser (issue #9). It also doesn't say which playlist the Music app plays from: Go to Playlist shows only for one Comect started. The remote matches the playing song by store ID when both sides have one, else by title and artist.
+- iOS exposes the current song only. The Music app's Up Next list is unreadable, so the web remote's queue shows only what Comekt queued, tracked in the browser (issue #9). It also doesn't say which playlist the Music app plays from: Go to Playlist shows only for one Comekt started. The remote matches the playing song by store ID when both sides have one, else by title and artist.
 - The web remote shows only what the protocol carries. Home and the Library's Songs and Recently Added wait for phone data (#7, #8); the shuffle and repeat toggles, lyrics, volume and download show disabled.
 - Glisse vs Tailwind: Glisse injects its CSS unlayered, which beats every Tailwind utility. `web/index.html` holds a `<style id="glisse-styles">` placeholder that stops the injection, and `web/src/index.css` imports Glisse's CSS into a cascade layer between Tailwind's base and its utilities. Style Glisse components with utility classes, not inline styles.
 - `server/web/` is build output (gitignored but for its `.gitignore`). Without a build the server serves a page that says how to build it, so `go build` and `go test` work without Node.

@@ -35,24 +35,24 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-const notBuilt = `<!doctype html><title>Comect</title><p>The web remote isn't built. Run <code>npm ci &amp;&amp; npm run build</code> in <code>web/</code>, then rebuild the server.`
+const notBuilt = `<!doctype html><title>Comekt</title><p>The web remote isn't built. Run <code>npm ci &amp;&amp; npm run build</code> in <code>web/</code>, then rebuild the server.`
 
 func main() {
-	addr := os.Getenv("CONNECT_ADDR")
+	addr := os.Getenv("COMEKT_ADDR")
 	if addr == "" {
 		addr = ":8080"
 	}
-	country := os.Getenv("CONNECT_COUNTRY")
+	country := os.Getenv("COMEKT_COUNTRY")
 	if country == "" {
 		country = "us"
 	}
-	token := os.Getenv("CONNECT_TOKEN")
+	token := os.Getenv("COMEKT_TOKEN")
 	if token == "" {
 		dir, err := os.UserConfigDir()
 		if err != nil {
-			log.Fatalf("no config directory for the token (%v); set CONNECT_TOKEN", err)
+			log.Fatalf("no config directory for the token (%v); set COMEKT_TOKEN", err)
 		}
-		path := filepath.Join(dir, "comect", "token")
+		path := filepath.Join(dir, "comekt", "token")
 		if token, err = loadToken(path); err != nil {
 			log.Fatal(err)
 		}
@@ -83,7 +83,7 @@ func printPairing(addr, token, path string) {
 	_, port, _ := net.SplitHostPort(addr)
 	lan := pairLink("http://"+net.JoinHostPort(lanIP(), port), token)
 	fmt.Printf("\nOpen the remote on this computer:\n  %s\n\n", pairLink("http://localhost:"+port, token))
-	fmt.Printf("Pair your iPhone: in the Comect app, tap Scan QR code.\n")
+	fmt.Printf("Pair your iPhone: in the Comekt app, tap Scan QR code.\n")
 	if qr, err := qrcode.New(lan, qrcode.Low); err == nil {
 		fmt.Print(qr.ToSmallString(false))
 	}

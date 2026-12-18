@@ -94,7 +94,7 @@ func TestPair(t *testing.T) {
 		t.Fatalf("bad origin: want 400, got %d", res.StatusCode)
 	}
 	for origin, want := range map[string]string{
-		"https://comect.example.com": "https://comect.example.com/#token=se+cret%2B",
+		"https://comekt.example.com": "https://comekt.example.com/#token=se+cret%2B",
 		"http://localhost:8080":      "http://" + lanIP() + ":8080/#token=se+cret%2B",
 		"http://[::1]:9000":          "http://" + lanIP() + ":9000/#token=se+cret%2B",
 	} {
@@ -109,7 +109,7 @@ func TestPair(t *testing.T) {
 }
 
 func TestLoadToken(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "comect", "token")
+	path := filepath.Join(t.TempDir(), "comekt", "token")
 	first, err := loadToken(path)
 	if err != nil || len(first) < 26 {
 		t.Fatalf("new token: %q, %v", first, err)

@@ -136,7 +136,7 @@ jobs:
       - name: Build (unsigned)
         working-directory: ios
         run: |
-          xcodebuild build -project Connect.xcodeproj -scheme Connect \
+          xcodebuild build -project Comekt.xcodeproj -scheme Comekt \
             -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
 
   workflows:

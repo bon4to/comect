@@ -1,4 +1,4 @@
-module connect
+module comekt
 
 go 1.27.5
 

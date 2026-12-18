@@ -10,12 +10,12 @@ export const mod = isMac ? '⌘' : 'Ctrl'
 
 // Shuffle, repeat, lyrics and volume aren't in the protocol: the iPhone app can't set or share them yet. They stay
 // in place, disabled, so the player keeps the Music app's shape.
-const missing = ' (not available in Comect)'
+const missing = ' (not available in Comekt)'
 
 /** What the player's "…" and a right-click on it offer: a listed song's menu, but Play, as it plays already. */
 const playerMenu = (app: Store): MenuEntry[] => {
   const ctx = app.context?.kind === 'playlist' ? app.context : null
-  // iOS doesn't say what the Music app plays from: only a playlist Comect started has a page, as in the Music app
+  // iOS doesn't say what the Music app plays from: only a playlist Comekt started has a page, as in the Music app
   const go: MenuEntry[] = ctx ? [{ label: 'Go to Playlist', icon: <ListMusic />, onSelect: () => app.open(ctx) }, 'separator'] : []
   // an iPhone app too old to name the song leaves nothing to act on
   const song: MenuEntry[] = app.known
@@ -203,7 +203,7 @@ export function Capsule() {
   )
 }
 
-/** Artwork, title, favorite and Comect's Up Next: the side panel's body, and the phone sheet's. */
+/** Artwork, title, favorite and Comekt's Up Next: the side panel's body, and the phone sheet's. */
 function NowPlayingBody({ controls }: { controls?: ReactNode }) {
   const app = useApp()
   const c = app.playing
@@ -242,7 +242,7 @@ function NowPlayingBody({ controls }: { controls?: ReactNode }) {
       <section className="rounded-xl bg-foreground/[0.055] p-4" aria-labelledby="up-next">
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <h3 id="up-next" className="text-[13px] font-bold">
-            Up Next <span className="font-normal text-muted-foreground">(from Comect)</span>
+            Up Next <span className="font-normal text-muted-foreground">(from Comekt)</span>
           </h3>
           <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => app.go({ view: 'queue' })}>
             Open Queue
@@ -261,7 +261,7 @@ function NowPlayingBody({ controls }: { controls?: ReactNode }) {
             ))}
           </ol>
         ) : (
-          <p className="py-2 text-xs text-muted-foreground">Nothing queued from Comect. The Music app’s own Up Next isn’t visible to Comect.</p>
+          <p className="py-2 text-xs text-muted-foreground">Nothing queued from Comekt. The Music app’s own Up Next isn’t visible to Comekt.</p>
         )}
         {app.queue.length > 3 && <p className="pt-1 text-xs text-muted-foreground">and {app.queue.length - 3} more</p>}
       </section>

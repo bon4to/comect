@@ -16,9 +16,9 @@ COPY server/go.mod server/go.sum ./
 RUN go mod download
 COPY server/ ./
 COPY --from=web /src/server/web/index.html web/
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /comect .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /comekt .
 
 FROM gcr.io/distroless/static:nonroot
-COPY --from=build /comect /comect
+COPY --from=build /comekt /comekt
 EXPOSE 8080
-ENTRYPOINT ["/comect"]
+ENTRYPOINT ["/comekt"]
