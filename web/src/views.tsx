@@ -7,7 +7,8 @@ import { cn } from '@/lib/utils'
 import { playlistArt } from './lib/art'
 import { complete } from './lib/paged'
 import { image } from './lib/image'
-import { coverOf, isFavorites, request, sized, useApp, useLookup, useMedia, type Collection, type Song, type Store, type View } from './store'
+import { rank, type Kind } from './lib/rank'
+import { coverOf, isFavorites, minSearch, request, sized, useApp, useLookup, useMedia, type Collection, type Song, type Store, type View } from './store'
 import { Cover, Empty, grid, OfflineBanner, PageTitle, SkeletonGrid, SkeletonRows, SongCover, SongTable, Tile, Tip, useGrow } from './ui'
 
 /** What the toolbar calls each page, and what its find field searches. */
@@ -83,39 +84,42 @@ const shelfTile = 'w-[176px] shrink-0 snap-start max-[600px]:w-[140px]'
 function SearchView() {
   const app = useApp()
   const q = app.query.trim()
-  const { songs, artists, albums } = app.found
+  const { found } = app
+  // ranked against the query the results answer: a newer one's still on its way
+  const r = rank(found.q, found)
+  const sections: Record<Kind, ReactNode> = {
+    artists: (
+      <Shelf key="artists" title="Artists">
+        {r.artists.map((a) => (
+          <Tile key={a.id} round className={shelfTile} title={a.name} sub={a.genre} src={a.artwork} onOpen={() => app.open({ kind: 'artist', id: a.id }, true)} />
+        ))}
+      </Shelf>
+    ),
+    albums: (
+      <Shelf key="albums" title="Albums">
+        {r.albums.map((a) => (
+          <Tile key={a.id} className={shelfTile} title={a.title} sub={a.artist} src={a.artwork} onOpen={() => app.open({ kind: 'album', id: a.id }, true)} />
+        ))}
+      </Shelf>
+    ),
+    songs: (
+      <section key="songs" className="mb-9">
+        <h2 className="mb-1 text-[17px] font-bold">Songs</h2>
+        <SongTable songs={r.songs} />
+      </section>
+    ),
+  }
   return (
     <>
-      <PageTitle title="Search" sub={q ? `Results for “${q}” in the catalog` : undefined} />
-      {!q ? (
+      <PageTitle title="Search" sub={q.length >= minSearch && found.q ? `Results for “${found.q}” in the catalog` : undefined} />
+      {q.length < minSearch ? (
         <Empty>Search the catalog for artists, albums and songs to play on your iPhone.</Empty>
+      ) : r.order.length ? (
+        <div aria-busy={app.searching}>{r.order.map((k) => sections[k])}</div>
       ) : app.searching ? (
         <SkeletonRows />
-      ) : songs.length || artists.length || albums.length ? (
-        <>
-          {artists.length > 0 && (
-            <Shelf title="Artists">
-              {artists.map((a) => (
-                <Tile key={a.id} round className={shelfTile} title={a.name} sub={a.genre} src={a.artwork} onOpen={() => app.open({ kind: 'artist', id: a.id }, true)} />
-              ))}
-            </Shelf>
-          )}
-          {albums.length > 0 && (
-            <Shelf title="Albums">
-              {albums.map((a) => (
-                <Tile key={a.id} className={shelfTile} title={a.title} sub={a.artist} src={a.artwork} onOpen={() => app.open({ kind: 'album', id: a.id }, true)} />
-              ))}
-            </Shelf>
-          )}
-          {songs.length > 0 && (
-            <>
-              <h2 className="mb-1 text-[17px] font-bold">Songs</h2>
-              <SongTable songs={songs} />
-            </>
-          )}
-        </>
       ) : (
-        <Empty>Nothing in the catalog matches “{q}”.</Empty>
+        <Empty>Nothing in the catalog matches “{found.q}”.</Empty>
       )}
     </>
   )

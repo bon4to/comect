@@ -71,6 +71,10 @@ export type Link = 'connecting' | 'connected' | 'offline'
 
 type Found = { songs: Song[]; artists: CatalogArtist[]; albums: CatalogAlbum[] }
 const none: Found = { songs: [], artists: [], albums: [] }
+/** A search needs this many characters: one letter matches half the catalog. */
+export const minSearch = 2
+// Answers to recent searches, by query in lowercase.
+const answers = new Map<string, Found>()
 
 const nothing: NowPlaying = { title: '', artist: '', album: '', duration: 0, position: 0, playing: false, artwork: '', favorite: null }
 
@@ -307,15 +311,18 @@ function useStore() {
     }
   }, [token, attempt])
 
-  // Search as the user types, a moment after the last key.
+  // Search as the user types, a moment after the last key, from two characters on. A newer query aborts the older
+  // one's request, and a query already answered (typing back over it) is answered again from memory.
   const q = query.trim()
+  const term = q.length >= minSearch ? q : ''
+  const cached = answers.get(term.toLowerCase())
   useEffect(() => {
-    if (!q || !token) return
+    if (!term || !token || answers.has(term.toLowerCase())) return
     const ctl = new AbortController()
     const t = setTimeout(async () => {
       let f = none
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { headers: headers(token), signal: ctl.signal })
+        const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { headers: headers(token), signal: ctl.signal })
         if (!res.ok) throw new Error(`The server answered ${res.status}.`)
         const got = (await res.json()) as Found
         // a tile is about 200 px wide: iTunes' 100 px covers would blur
@@ -325,18 +332,21 @@ function useStore() {
           artists: got.artists.map((a) => ({ ...a, artwork: big(a.artwork) })),
           albums: got.albums.map((a) => ({ ...a, artwork: big(a.artwork) })),
         }
+        answers.set(term.toLowerCase(), f)
+        if (answers.size > 50) answers.delete(answers.keys().next().value!)
       } catch (e) {
         if (ctl.signal.aborted) return
         toast.error('Search failed', { description: e instanceof Error ? e.message : String(e) })
       }
-      setFound({ q, ...f })
+      setFound({ q: term, ...f })
       setSeen((m) => new Map([...m, ...f.songs.map((s) => [key(s), s] as const)]))
-    }, 250)
+    }, 300)
     return () => {
       clearTimeout(t)
       ctl.abort()
     }
-  }, [q, token])
+  }, [term, token])
+  const results = cached ? { q: term, ...cached } : found
 
   /** Why commands can't reach the phone, if they can't. */
   const down: 'unpaired' | 'server' | 'phone' | null = !token || tokenRejected ? 'unpaired' : server === 'closed' ? 'server' : phone === false ? 'phone' : null
@@ -413,10 +423,13 @@ function useStore() {
     },
     query,
     setQuery,
-    /** Catalog songs, artists and albums that match the search. */
-    found,
+    /**
+     * The catalog's answer to the search, and the query (`q`) it answers. While a newer query waits for its answer,
+     * this is still the last one, so the page never flashes empty.
+     */
+    found: results,
     /** A search waits for its answer: the one shown is for another query. */
-    searching: q !== found.q,
+    searching: !!term && results.q !== term,
     find,
     setFind,
     sort,
