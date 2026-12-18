@@ -1,5 +1,5 @@
 import { Button, SegmentedControl, type MenuEntry } from 'glisse'
-import { ArrowDown, Copy, KeyRound, Play, Shuffle, Smartphone, Star } from 'lucide-react'
+import { ArrowDown, Play, Shuffle, Star } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -722,26 +722,24 @@ function Pairing() {
     return () => ctl.abort()
   }, [app.token])
   return (
-    <section className="flex items-center gap-6 rounded-xl bg-foreground/[0.045] p-5 max-[600px]:flex-col max-[600px]:text-center">
+    <div className="flex items-center gap-5 rounded-xl bg-foreground/[0.045] p-4 max-[600px]:flex-col max-[600px]:text-center">
       {pair ? (
-        <img src={pair.qr} alt="Pairing QR code" className="size-40 shrink-0 rounded-lg bg-white p-2 [image-rendering:pixelated]" />
+        <img src={pair.qr} alt="Pairing QR code" className="size-32 shrink-0 rounded-lg bg-white p-1.5 [image-rendering:pixelated]" />
       ) : (
-        <span className="size-40 shrink-0 rounded-lg bg-foreground/[0.06]" aria-hidden />
+        <Skeleton className="size-32 shrink-0 rounded-lg" />
       )}
       <div className="min-w-0 flex-1 text-[13px]">
-        <h2 className="text-[15px] font-semibold">Pair a device</h2>
-        <p className="mt-1.5 text-muted-foreground">
-          On the iPhone, open Comect, tap <strong className="text-foreground">Scan QR Code</strong> and point it here. To pair another browser, open this
-          link in it.
+        <p>
+          On the iPhone, open Comect and tap <strong>Scan QR Code</strong>.
         </p>
+        <p className="mt-1 text-muted-foreground">To pair another browser, open this link in it.</p>
         <div className="mt-3 flex items-center gap-2">
-          {/* the link holds the token: it shows masked, and Copy takes the real one */}
+          {/* the link holds the token: it shows masked, and Copy Link takes the real one */}
           <code className="min-w-0 flex-1 truncate rounded-lg bg-foreground/[0.06] px-3 py-1.5 text-left text-xs">
             {pair ? pair.link.replace(/token=.*/, 'token=••••••••') : '…'}
           </code>
           <Button
             size="sm"
-            icon={<Copy />}
             disabled={!pair}
             onClick={() =>
               pair &&
@@ -751,61 +749,97 @@ function Pairing() {
               )
             }
           >
-            Copy
+            Copy Link
           </Button>
         </div>
       </div>
-    </section>
+    </div>
   )
 }
 
+/** The iPhone, showing what its Now Playing shows: the cover over a blur of itself, or why there is nothing. */
+function PhoneMock() {
+  const app = useApp()
+  const c = app.offline ? null : app.playing
+  return (
+    <div aria-hidden className="h-[244px] w-[120px] shrink-0 rounded-[27px] bg-[#0b0b0c] p-[5px] shadow-[0_20px_44px_-12px_rgb(0_0_0/0.55)] ring-1 ring-foreground/15">
+      <div className="relative flex size-full flex-col items-center overflow-hidden rounded-[22px] bg-[#161617] px-3 pt-9 text-white">
+        {c ? (
+          <>
+            <img src={app.art} alt="" className="absolute inset-0 size-full scale-150 object-cover opacity-60 blur-2xl" />
+            <img src={app.art} alt="" className="relative aspect-square w-full rounded-md object-cover shadow-[0_6px_16px_rgb(0_0_0/0.4)]" />
+            <span className="relative mt-3 w-full truncate text-[9px] font-semibold">{c.title}</span>
+            <span className="relative w-full truncate text-[9px] text-white/60">{c.artist}</span>
+          </>
+        ) : (
+          <span className="m-auto px-1 text-center text-[9px] text-white/45">{app.link === 'offline' ? 'Comect is closed' : app.offline ? 'Connecting…' : 'Not Playing'}</span>
+        )}
+        <span className="absolute top-2 left-1/2 h-[9px] w-9 -translate-x-1/2 rounded-full bg-black" />
+      </div>
+    </div>
+  )
+}
+
+/** The iPhone's pane, laid out as a device's pane in macOS System Settings: the device, its facts, then pairing. */
 function DeviceView() {
   const app = useApp()
-  const off = app.link === 'offline'
-  const row = 'flex items-center justify-between gap-4 border-b border-border py-2.5 text-[13px] last:border-0'
+  const c = app.playing
+  const status =
+    app.down === 'unpaired'
+      ? 'This browser isn’t paired'
+      : app.down === 'server'
+        ? 'Can’t reach the server'
+        : app.down === 'phone'
+          ? 'Open Comect on the iPhone to reconnect'
+          : app.offline
+            ? 'Connecting…'
+            : !c
+              ? 'The Music app is idle'
+              : c.playing
+                ? 'Playing in the Music app'
+                : 'Paused in the Music app'
+  const row = 'flex min-h-11 items-center justify-between gap-4 border-b border-border px-4 py-2 text-[13px] last:border-0'
   return (
-    <>
-      <PageTitle title="iPhone" />
-      <div className="grid max-w-3xl gap-5">
-        <section className="flex items-start gap-5 rounded-xl bg-foreground/[0.045] p-5">
-          <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-foreground/[0.06]">
-            <Smartphone className="size-7 text-brand" aria-hidden />
+    <div className="mx-auto grid max-w-xl grid-cols-1 gap-7 pt-4">
+      <header className="flex flex-col items-center text-center">
+        <PhoneMock />
+        <h1 className="mt-5 text-[22px] font-bold tracking-tight">iPhone</h1>
+        <p className={cn('mt-0.5 text-[13px]', app.link === 'offline' ? 'text-brand' : 'text-muted-foreground')}>{status}</p>
+      </header>
+      <section className="rounded-xl bg-foreground/[0.045]">
+        <div className={row}>
+          <span>Comect on iPhone</span>
+          <span className="text-muted-foreground">
+            {app.down === 'phone' ? 'Closed or asleep' : app.server === 'closed' ? 'Unknown' : app.offline ? 'Connecting…' : 'Running in the background'}
           </span>
-          <div className="min-w-0 flex-1">
-            <div className={cn('flex items-center gap-2 text-[15px] font-semibold', off && 'text-brand')}>
-              <span className={cn('size-2 rounded-full', off ? 'ring-2 ring-brand ring-inset' : 'bg-foreground/70')} aria-hidden />
-              {off ? 'Offline' : app.link === 'connected' ? 'Connected' : 'Connecting…'}
-            </div>
-            <div className="mt-3">
-              <div className={row}>
-                <span className="text-muted-foreground">Player</span>
-                <span>{off ? 'Unreachable' : !app.playing ? 'Nothing playing' : app.playing.playing ? 'Playing in the Music app' : 'Paused in the Music app'}</span>
-              </div>
-              <div className={row}>
-                <span className="text-muted-foreground">Comect on iPhone</span>
-                <span>{app.server === 'closed' ? 'Unknown' : off ? 'Closed or asleep' : 'Running in the background'}</span>
-              </div>
-              <div className={row}>
-                <span className="text-muted-foreground">Server</span>
-                <span className="font-mono text-xs">{location.host}</span>
-              </div>
-            </div>
-            <div className="mt-3 flex gap-2">
-              {app.server === 'closed' && (
-                <Button size="sm" onClick={app.retry}>
-                  Retry
-                </Button>
-              )}
-              <Tip label="Use another token in this browser">
-                <Button size="sm" icon={<KeyRound />} onClick={() => app.setTokenOpen(true)}>
-                  Change Token
-                </Button>
-              </Tip>
-            </div>
-          </div>
-        </section>
+        </div>
+        <div className={row}>
+          <span>Server</span>
+          <span className="flex items-center gap-3">
+            <span className="font-mono text-xs text-muted-foreground">{location.host}</span>
+            {app.server === 'closed' && (
+              <Button size="sm" onClick={app.retry}>
+                Retry
+              </Button>
+            )}
+          </span>
+        </div>
+        <div className={row}>
+          <span>Token</span>
+          <span className="flex items-center gap-3">
+            <span className="text-muted-foreground">{app.token ? 'Saved in this browser' : 'Not set'}</span>
+            <Tip label="Use another token in this browser">
+              <Button size="sm" onClick={() => app.setTokenOpen(true)}>
+                Change…
+              </Button>
+            </Tip>
+          </span>
+        </div>
+      </section>
+      <section>
+        <h2 className="mb-2 px-1 text-[13px] font-semibold">Pair a Device</h2>
         <Pairing />
-      </div>
-    </>
+      </section>
+    </div>
   )
 }
