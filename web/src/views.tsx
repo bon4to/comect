@@ -327,10 +327,15 @@ function Head(props: { cover: ReactNode; name: string; star?: boolean; artist?: 
       {props.cover}
       <div className="flex min-w-0 flex-1 flex-col max-[600px]:items-center">
         <div className="flex flex-1 flex-col justify-center py-2">
-          <h1 className="text-[30px] leading-tight font-bold tracking-tight">
-            {props.name}
-            {props.star && <Star className="ml-2 inline size-6 -translate-y-0.5 text-brand" fill="currentColor" strokeWidth={0} aria-label="Favorites" />}
-          </h1>
+          {/* no name yet: the page is still loading */}
+          {props.name ? (
+            <h1 className="text-[30px] leading-tight font-bold tracking-tight">
+              {props.name}
+              {props.star && <Star className="ml-2 inline size-6 -translate-y-0.5 text-brand" fill="currentColor" strokeWidth={0} aria-label="Favorites" />}
+            </h1>
+          ) : (
+            <Skeleton className="h-8 w-64 max-w-full" />
+          )}
           {props.artist &&
             (props.onArtist ? (
               <button
@@ -552,7 +557,7 @@ function CatalogDetail({ c }: { c: Collection }) {
         top
         name={name}
         songs={songs}
-        hero={(copy) => <Cover src={art} seed={name || c.id} backdrop={!copy} className={heroArt} />}
+        hero={(copy) => (page === undefined ? <Skeleton className={heroArt} /> : <Cover src={art} seed={name || c.id} backdrop={!copy} className={heroArt} />)}
         buttons={buttons}
         body={body}
         tile={(id, s) => <Tile key={id} title={s.album} src={image(s.artwork && sized(s.artwork, 400))} onOpen={() => app.open({ kind: 'album', id }, true)} />}
@@ -562,7 +567,15 @@ function CatalogDetail({ c }: { c: Collection }) {
   return (
     <div>
       <Head
-        cover={page?.artwork ? <img data-glisse-backdrop="" src={page.artwork} alt="" className={headArt} /> : <Cover seed={name || c.id} className={headArt} />}
+        cover={
+          page === undefined ? (
+            <Skeleton className={headArt} />
+          ) : page?.artwork ? (
+            <img data-glisse-backdrop="" src={page.artwork} alt="" className={headArt} />
+          ) : (
+            <Cover seed={name || c.id} className={headArt} />
+          )
+        }
         name={name}
         artist={page?.artist}
         onArtist={artistId ? () => app.open({ kind: 'artist', id: artistId }, true) : undefined}

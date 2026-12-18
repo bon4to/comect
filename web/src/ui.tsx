@@ -263,7 +263,8 @@ export function Cover({ src, album, seed, backdrop, className }: { src?: string;
   return shown ? (
     <img ref={ref} data-glisse-backdrop={backdrop ? '' : undefined} src={shown} alt="" className={className} />
   ) : (
-    <span ref={ref} className={cn('block bg-foreground/10', className)} />
+    // the phone's cover is on its way: shimmer as skeletons do
+    <span ref={ref} className={cn('block animate-pulse bg-muted', className)} />
   )
 }
 
