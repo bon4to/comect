@@ -1,10 +1,10 @@
 import { Button, ContextMenu, Glass, Menu, Sheet, Slider, type MenuEntry } from 'glisse'
-import { Ellipsis, FastForward, ListMusic, ListPlus, MessageSquareQuote, Pause, Play, Repeat, Rewind, Shuffle, Star, Volume2, X } from 'lucide-react'
+import { Ellipsis, ListMusic, ListPlus, MessageSquareQuote, Repeat, Shuffle, Star, Volume2, X } from 'lucide-react'
 import { useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { artwork, seedOf } from './lib/art'
 import { useApp, usePosition, type Store } from './store'
-import { Note, playlistItems, Tip } from './ui'
+import { Back, Forward, Note, PauseFill, PlayFill, playlistItems, Tip } from './ui'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 export const mod = isMac ? '⌘' : 'Ctrl'
@@ -132,13 +132,13 @@ export function Capsule() {
             <Shuffle className="size-4 opacity-60" />
           </Flat>
           <Flat label="Previous" keys={[mod, '←']} disabled={off} onClick={app.previous}>
-            <Rewind fill="currentColor" className="size-[22px]" />
+            <Back className="size-[22px]" />
           </Flat>
           <Flat label={c?.playing ? 'Pause' : 'Play'} keys={['Space']} disabled={off} onClick={app.toggle} className="h-10 min-w-10 rounded-[20px]">
-            {c?.playing ? <Pause fill="currentColor" strokeWidth={0} className="size-[26px]" /> : <Play fill="currentColor" className="size-[26px]" />}
+            {c?.playing ? <PauseFill className="size-[24px]" /> : <PlayFill className="size-[24px]" />}
           </Flat>
           <Flat label="Next" keys={[mod, '→']} disabled={off} onClick={app.next}>
-            <FastForward fill="currentColor" className="size-[22px]" />
+            <Forward className="size-[22px]" />
           </Flat>
           <Flat label={`Repeat${missing}`} disabled>
             <Repeat className="size-4 opacity-60" />
@@ -331,16 +331,16 @@ function Transport() {
   return (
     <div className="flex items-center justify-center gap-5">
       <Button icon={<Shuffle />} aria-label={`Shuffle${missing}`} disabled />
-      <Button size="lg" icon={<Rewind fill="currentColor" />} aria-label="Previous" disabled={off} onClick={app.previous} />
+      <Button size="lg" icon={<Back />} aria-label="Previous" disabled={off} onClick={app.previous} />
       <Button
         size="lg"
         variant="filled"
-        icon={app.playing?.playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+        icon={app.playing?.playing ? <PauseFill /> : <PlayFill />}
         aria-label={app.playing?.playing ? 'Pause' : 'Play'}
         disabled={off}
         onClick={app.toggle}
       />
-      <Button size="lg" icon={<FastForward fill="currentColor" />} aria-label="Next" disabled={off} onClick={app.next} />
+      <Button size="lg" icon={<Forward />} aria-label="Next" disabled={off} onClick={app.next} />
       <Button icon={<Repeat />} aria-label={`Repeat${missing}`} disabled />
     </div>
   )
@@ -369,8 +369,8 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
           {c && <span className="block truncate text-xs text-muted-foreground">{c.artist}</span>}
         </span>
       </button>
-      <Button icon={c?.playing ? <Pause fill="currentColor" /> : <Play fill="currentColor" />} aria-label={c?.playing ? 'Pause' : 'Play'} disabled={app.offline} onClick={app.toggle} />
-      <Button icon={<FastForward fill="currentColor" />} aria-label="Next" disabled={app.offline} onClick={app.next} />
+      <Button icon={c?.playing ? <PauseFill /> : <PlayFill />} aria-label={c?.playing ? 'Pause' : 'Play'} disabled={app.offline} onClick={app.toggle} />
+      <Button icon={<Forward />} aria-label="Next" disabled={app.offline} onClick={app.next} />
     </Glass>
   )
 }

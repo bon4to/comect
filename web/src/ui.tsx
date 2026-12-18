@@ -30,6 +30,38 @@ export const Note = (props: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+// Transport glyphs, solid with rounded corners as the Music app draws its own; plain shapes drawn here, not Apple's
+// symbols. A stroke of the fill's colour rounds each corner.
+const solid = { viewBox: '0 0 24 24', width: 24, height: 24, fill: 'currentColor', stroke: 'currentColor', strokeLinejoin: 'round' } as const
+
+/** Two triangles, the second starting where the first ends. */
+export const Forward = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...solid} strokeWidth={2} {...props}>
+    <path d="M1.5 5 12 12 1.5 19Z" />
+    <path d="M12 5 22.5 12 12 19Z" />
+  </svg>
+)
+
+export const Back = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...solid} strokeWidth={2} {...props}>
+    <path d="M22.5 5 12 12 22.5 19Z" />
+    <path d="M12 5 1.5 12 12 19Z" />
+  </svg>
+)
+
+export const PlayFill = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...solid} strokeWidth={3} {...props}>
+    <path d="M6 4.3 19.5 12 6 19.7Z" />
+  </svg>
+)
+
+export const PauseFill = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...solid} stroke="none" {...props}>
+    <rect x="5" y="3.5" width="4.75" height="17" rx="1.5" />
+    <rect x="14.25" y="3.5" width="4.75" height="17" rx="1.5" />
+  </svg>
+)
+
 /** A tooltip with optional key hints, for any Glisse control. */
 export function Tip({ label, keys, children }: { label: string; keys?: string[]; children: ReactElement }) {
   return (
