@@ -22,7 +22,16 @@
   }
 }
 
+/* The wordmark's face: Gloock (SIL Open Font License). Only the letters of "comect" are in the file (1.3 kB, from
+   Google Fonts' text= subset), so it adds nothing to load; a new letter in the wordmark needs a new subset. */
+@font-face {
+  font-family: "Comect Wordmark";
+  src: url("./assets/wordmark.woff2") format("woff2");
+  font-display: block;
+}
+
 @theme inline {
+  --font-wordmark: "Comect Wordmark", var(--font-sans);
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-heading: var(--font-sans);
   --color-brand: var(--brand-text);

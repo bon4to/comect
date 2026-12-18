@@ -195,8 +195,8 @@ function DesktopShell() {
       <Sidebar aria-label="Comect" collapsible="none" value={selectedKey(app.route)} onValueChange={go}>
         <SidebarHeader>
           <div className="flex items-center gap-2 px-2 pt-2.5 pb-1">
-            <Logo className="size-7" />
-            <span className="text-[15px] font-semibold tracking-tight">Comect</span>
+            <Logo className="size-9" />
+            <span className="font-wordmark text-[22px] leading-none">comect</span>
           </div>
         </SidebarHeader>
         <SidebarContent>
