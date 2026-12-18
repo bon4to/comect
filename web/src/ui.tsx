@@ -107,11 +107,12 @@ export const songMenu = (app: Store, song: Song, play = () => app.play(song)): M
   // The phone favorites only the song playing.
   if (app.isCurrent(song) && app.favorite !== null)
     menu.push('separator', { label: app.favorite ? 'Undo Favorite' : 'Favorite', icon: <Star />, onSelect: app.toggleFavorite })
-  // only a library song has an album and artist to open; a catalog song from search has neither
+  // a library song's album and artist open in the library, a catalog song's in the catalog
+  const catalog = !song.library
   menu.push(
     'separator',
-    { label: 'Go to Album', icon: <Disc3 />, disabled: !albumId, onSelect: () => albumId && app.open({ kind: 'album', id: albumId }) },
-    { label: 'Go to Artist', icon: <MicVocal />, disabled: !artistId, onSelect: () => artistId && app.open({ kind: 'artist', id: artistId }) },
+    { label: 'Go to Album', icon: <Disc3 />, disabled: !albumId, onSelect: () => albumId && app.open({ kind: 'album', id: albumId }, catalog) },
+    { label: 'Go to Artist', icon: <MicVocal />, disabled: !artistId, onSelect: () => artistId && app.open({ kind: 'artist', id: artistId }, catalog) },
   )
   const lists = playlistItems(app, song)
   return lists.length ? [...menu, 'separator', ...lists] : menu
@@ -228,8 +229,11 @@ const cols = {
   album: 'grid-cols-[28px_28px_minmax(0,1fr)_56px_32px]',
 }
 type Mode = keyof typeof cols
-/** The collection a table lists: its name, and for an album, its artist. */
-type Collected = Collection & { name: string; artist?: string }
+/**
+ * What a table lists: its name, and for an album, its artist. A library collection (`c`) plays from the row's song;
+ * a catalog album or artist has no command to queue it whole, so a row plays its song alone.
+ */
+type Collected = { name: string; artist?: string; c?: Collection }
 
 /** Renders a long list in steps, the next one once the end of what shows scrolls into view. */
 export function useGrow(total: number, step = 150) {
@@ -259,6 +263,11 @@ export function Cover({ src, album, seed, backdrop, className }: { src?: string;
     <span ref={ref} className={cn('block bg-foreground/10', className)} />
   )
 }
+
+/** A song's cover: iTunes' for a catalog song, the phone's for a library one. */
+export const SongCover = ({ song, className }: { song: Song; className?: string }) => (
+  <Cover src={song.artwork} album={song.library ? song.albumId : undefined} seed={song.album || song.title} className={className} />
+)
 
 /**
  * A table of songs, as the Music app lists them: Song | Artist | Time, thin rules, a red star on a favorite. A song
@@ -326,11 +335,11 @@ function SongRow({ song, from, mode, phone }: { song: Song; from?: Collected; mo
   const app = useApp()
   const [hot, setHot] = useState(false)
   const now = app.isCurrent(song)
-  const play = () => (from ? app.playCollection(from, from.name, { from: song }) : app.play(song))
+  const play = () => (from?.c ? app.playCollection(from.c, from.name, { from: song }) : app.play(song))
   const menu = songMenu(app, song, play)
   const fav = now && app.favorite
   const album = mode === 'album'
-  const cover = <Cover src={song.artwork} album={song.albumId} seed={song.album || song.title} className="size-full" />
+  const cover = <SongCover song={song} className="size-full" />
 
   if (phone)
     return (

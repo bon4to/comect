@@ -3,7 +3,7 @@ import { Disc3, Ellipsis, ListMusic, MicVocal, ListPlus, MessageSquareQuote, Rep
 import { useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useApp, usePosition, type Store } from './store'
-import { Back, Cover, fmt, Forward, Note, PauseFill, PlayFill, playlistItems, Tip } from './ui'
+import { Back, fmt, Forward, Note, PauseFill, PlayFill, playlistItems, SongCover, Tip } from './ui'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 export const mod = isMac ? '⌘' : 'Ctrl'
@@ -251,7 +251,7 @@ function NowPlayingBody({ controls }: { controls?: ReactNode }) {
           <ol>
             {app.queue.slice(0, 3).map((s, i) => (
               <li key={`${s.id}-${i}`} className="flex items-center gap-3 py-1.5">
-                <Cover src={s.artwork} album={s.albumId} seed={s.album || s.title} className="size-10 rounded-[5px]" />
+                <SongCover song={s} className="size-10 rounded-[5px]" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px]">{s.title}</div>
                   <div className="truncate text-xs text-muted-foreground">{s.artist}</div>
