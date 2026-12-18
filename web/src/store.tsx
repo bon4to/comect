@@ -40,6 +40,9 @@ const key = (s: { title: string; artist: string }) => `${s.title}\u0000${s.artis
 export const isFavorites = (p: Playlist) => /^favou?rite songs$/i.test(p.name)
 export const coverOf = (p: Playlist) => (isFavorites(p) ? starTile() : playlistArt(p.id))
 
+/** Artwork comes from the phone (a data URL) and from iTunes (https). Anything else never reaches an <img src>. */
+const image = (url: unknown) => (typeof url === 'string' && /^(data:image\/(jpeg|png);base64,|https:\/\/)/.test(url) ? url : '')
+
 /** An iTunes artwork URL at another size; they end in /100x100bb.jpg. */
 const sized = (url: string, px: number) => url.replace(/\/\d+x\d+bb\./, `/${px}x${px}bb.`)
 
@@ -102,7 +105,7 @@ function useStore() {
         setPhone(msg.online as boolean)
         if (msg.online) ws.send(JSON.stringify({ cmd: 'playlists' }))
       } else if (msg.type === 'state') {
-        const s = msg as unknown as NowPlaying
+        const s = { ...(msg as unknown as NowPlaying), artwork: image(msg.artwork) }
         setNow(s)
         setStateAt(Date.now())
         setFavoritePending((p) => (s.favorite === p ? null : p))
@@ -159,7 +162,7 @@ function useStore() {
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { headers: headers(token), signal: ctl.signal })
         if (!res.ok) throw new Error(`The server answered ${res.status}.`)
-        songs = await res.json()
+        songs = ((await res.json()) as Song[]).map((s) => ({ ...s, artwork: image(s.artwork) }))
       } catch (e) {
         if (ctl.signal.aborted) return
         toast.error('Search failed', { description: e instanceof Error ? e.message : String(e) })
