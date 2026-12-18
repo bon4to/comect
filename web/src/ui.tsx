@@ -275,6 +275,13 @@ function SongRow({ song, phone }: { song: Song; phone: boolean }) {
               <Tip label="Play Later">
                 <Button size="sm" icon={<ListEnd />} aria-label={`Play ${song.title} later`} onClick={() => app.playLater(song)} />
               </Tip>
+              {app.playlists?.length ? (
+                <Tip label="Add to Playlist">
+                  <span style={small}>
+                    <Menu aria-label={`Add ${song.title} to a playlist`} icon={<ListPlus />} items={playlistItems(app, song).slice(1)} align="end" />
+                  </span>
+                </Tip>
+              ) : null}
             </span>
           )}
         </span>
