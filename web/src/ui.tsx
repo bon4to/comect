@@ -1,0 +1,310 @@
+import { Button, ContextMenu, Glass, Menu, type MenuEntry } from 'glisse'
+import { AudioLines, Ellipsis, ListEnd, ListPlus, ListStart, Play, Star, WifiOff } from 'lucide-react'
+import { useState, type CSSProperties, type ReactElement, type ReactNode, type SVGProps } from 'react'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
+import { artwork, seedOf } from './lib/art'
+import { useApp, useMedia, type Song, type Store } from './store'
+
+/** The Comect mark from assets/icon.svg, without its tile: the paths alone, in the text colour. */
+export function Logo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="30 22.5 324 324" className={className} aria-hidden>
+      <g fill="currentColor">
+        <path d="M116.5 203.5 V189 C116.5 165.7 134.9 148.5 155.5 148.5 C169.4 148.5 179.5 155.4 187.5 165.2 C195.9 154.2 207.3 147.9 220.4 147.9 C241.8 147.9 259.4 166.5 259.4 188.9 L259.4 194.4 L235.7 209.1 V190.5 C235.7 179.9 228.3 171.7 218 171.7 C207.6 171.7 199.8 180.2 199.8 190.5 V204.1 C199.8 211.1 194.9 216.4 187.7 216.4 C180.6 216.4 175.7 211.1 175.7 204.1 V190.5 C175.7 179.9 168.3 171.7 158.1 171.7 C147.8 171.7 140.4 179.9 140.4 190.5 V204.1 C140.4 211.1 135.6 216.4 128.5 216.4 C121.4 216.4 116.5 211 116.5 203.5 Z" />
+        <path d="M285 119.6 C307.3 122.3 318 133.1 316.3 148.1 C311.5 184.4 260.6 223.6 207.8 247 C165.7 265.9 119 275.1 91.2 263.7 C75.7 257.8 66.1 247.6 68.1 233.4 C70.6 215.1 86.2 195.3 112.3 177.5 C92.7 196.6 81.4 216.9 85.3 229.6 C91.3 248.7 119.9 254.2 153.6 247.6 C206.1 237.2 266.6 205.3 292.7 169.1 C309.4 146 303.6 130.8 285 119.6 Z" />
+        <path d="M169.1 138.1 C192 121 214.9 112.1 235.7 109.9 L243.6 115 C217.1 115.2 192.4 125.8 169.1 138.1 Z" />
+        <path d="M267.6 83.2 C269.3 83.2 269.5 89.8 273.8 97.6 C277.4 103.2 285 104.3 291.7 106.4 C293.4 107 285.6 109.1 279 112.2 C273 115.2 270.6 124.5 267.9 130.5 C266.9 132.4 265.8 126.7 262.8 120 C259 112.1 252.4 110.7 244.4 108.5 C242.1 107.8 243.6 106.9 246.2 106 C254.6 103.9 260.7 101.6 263.8 93.9 C266 88.5 266.3 83.2 267.6 83.2 Z" />
+      </g>
+    </svg>
+  )
+}
+
+/** A single note, drawn in Lucide's stroke style (Lucide's own music icons are gone from this version). */
+export const Note = (props: SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...props}>
+    <path d="M12 18V4l7 2.5" />
+    <circle cx="9" cy="18" r="3" />
+  </svg>
+)
+
+/** A tooltip with optional key hints, for any Glisse control. */
+export function Tip({ label, keys, children }: { label: string; keys?: string[]; children: ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>
+        {label}
+        {keys && (
+          <KbdGroup>
+            {keys.map((k) => (
+              <Kbd key={k}>{k}</Kbd>
+            ))}
+          </KbdGroup>
+        )}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Glisse menus have no submenus, so "Add to Playlist" heads an indented list of the playlists. */
+export const playlistItems = (app: Store, song: Song): MenuEntry[] =>
+  app.playlists?.length
+    ? [
+        { label: 'Add to Playlist', icon: <ListPlus />, disabled: true },
+        ...app.playlists.map((p) => ({ label: p.name, onSelect: () => app.addToPlaylist(song, p) })),
+      ]
+    : []
+
+export const songMenu = (app: Store, song: Song): MenuEntry[] => {
+  const menu: MenuEntry[] = [
+    { label: 'Play', icon: <Play />, onSelect: () => app.play(song) },
+    { label: 'Play Next', icon: <ListStart />, onSelect: () => app.playNext(song) },
+    { label: 'Play Later', icon: <ListEnd />, onSelect: () => app.playLater(song) },
+  ]
+  // The phone favorites only the song playing.
+  if (app.isCurrent(song) && app.favorite !== null)
+    menu.push('separator', { label: app.favorite ? 'Undo Favorite' : 'Favorite', icon: <Star />, onSelect: app.toggleFavorite })
+  const lists = playlistItems(app, song)
+  return lists.length ? [...menu, 'separator', ...lists] : menu
+}
+
+/** A big bold page title, as the Music app's Search has. */
+export function PageTitle({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
+  return (
+    <div className="mb-6 flex items-end justify-between gap-4 pt-3">
+      <div className="min-w-0">
+        <h1 className="text-[32px] leading-tight font-bold tracking-tight">{title}</h1>
+        {sub && <p className="mt-0.5 text-[13px] text-muted-foreground">{sub}</p>}
+      </div>
+      {children}
+    </div>
+  )
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="py-16 text-center text-sm text-muted-foreground">{children}</p>
+}
+
+const banners = {
+  unpaired: ['Not connected', 'This browser needs the server’s token before it can reach the iPhone.'],
+  server: ['Server unreachable', 'Comect can’t reach its server and keeps retrying. Controls are paused until then.'],
+  phone: ['iPhone offline', 'Open Comect on your iPhone to reconnect. Controls are paused until then.'],
+}
+
+export function OfflineBanner() {
+  const app = useApp()
+  if (!app.down) return null
+  const [title, text] = banners[app.down]
+  return (
+    <Glass role="status" className="mb-5 flex items-center gap-3 rounded-[18px] px-4 py-3">
+      <WifiOff className="size-5 shrink-0 text-brand" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-semibold">{title}</div>
+        <div className="text-xs text-muted-foreground">{text}</div>
+      </div>
+      {app.down === 'server' && (
+        <Button size="sm" onClick={app.retry}>
+          Retry
+        </Button>
+      )}
+      {app.down === 'unpaired' && (
+        <Button size="sm" onClick={() => app.setTokenOpen(true)}>
+          Enter Token
+        </Button>
+      )}
+    </Glass>
+  )
+}
+
+export function SkeletonRows({ n = 8 }: { n?: number }) {
+  return (
+    <div aria-busy="true" aria-label="Loading">
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="flex h-12 items-center gap-3 px-2">
+          <Skeleton className="size-9 rounded-[5px]" />
+          <div className="flex-1 space-y-1.5">
+            <Skeleton className="h-3 w-48 max-w-[60%]" />
+            <Skeleton className="h-2.5 w-72 max-w-[80%]" />
+          </div>
+          <Skeleton className="h-2.5 w-8" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function SkeletonGrid() {
+  return (
+    <div className={grid} aria-busy="true" aria-label="Loading">
+      {Array.from({ length: 10 }, (_, i) => (
+        <div key={i}>
+          <Skeleton className="aspect-square w-full rounded-lg" />
+          <Skeleton className="mt-2.5 h-3 w-3/4" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// shortcut: Menu has no `size`, so its trigger is 40px beside sm (28px) buttons. --lg-control-size is Glisse's
+// internal knob (what Modal size="sm" sets); replace it once Menu takes a size.
+export const small = { '--lg-control-size': '28px' } as CSSProperties
+
+/** The red star of a favorite. Only the song playing has one: the phone reports and favorites that song alone. */
+function StarToggle({ song, hot }: { song: Song; hot: boolean }) {
+  const app = useApp()
+  if (!app.isCurrent(song) || app.favorite === null) return null
+  const on = app.favorite
+  return (
+    <button
+      type="button"
+      aria-label={on ? `Undo favorite ${song.title}` : `Favorite ${song.title}`}
+      aria-pressed={on}
+      disabled={app.offline}
+      onClick={app.toggleFavorite}
+      className={cn(
+        'grid size-6 place-items-center rounded-full text-brand focus-visible:outline-2 focus-visible:outline-ring',
+        !on && !hot && 'opacity-0 focus-visible:opacity-100',
+        !on && 'text-muted-foreground',
+      )}
+    >
+      <Star className="size-3.5" fill={on ? 'currentColor' : 'none'} strokeWidth={on ? 0 : 2} aria-hidden />
+    </button>
+  )
+}
+
+const cols = 'grid-cols-[28px_40px_minmax(0,1.5fr)_minmax(0,1fr)_32px]'
+
+/** A table of songs, as the Music app lists them: Song | Artist, thin rules, a red star on a favorite. */
+export function SongTable({ songs }: { songs: Song[] }) {
+  const phone = useMedia('(max-width: 600px)')
+  return (
+    <div role="table" aria-label="Songs">
+      {!phone && (
+        <div role="row" className={cn('grid h-8 items-center gap-x-3 px-2 text-xs font-semibold text-muted-foreground', cols)}>
+          <span role="columnheader" aria-label="Favorite" />
+          <span role="columnheader" aria-label="Artwork" />
+          <span role="columnheader" className="col-head">
+            Song
+          </span>
+          <span role="columnheader" className="col-head">
+            Artist
+          </span>
+          <span role="columnheader" aria-label="Actions" />
+        </div>
+      )}
+      {songs.map((s) => (
+        <SongRow key={s.id} song={s} phone={phone} />
+      ))}
+    </div>
+  )
+}
+
+/** A cover from iTunes, or a drawn one when it has none. */
+const cover = (s: Song) => s.artwork || artwork(seedOf(s.album || s.title))
+
+function SongRow({ song, phone }: { song: Song; phone: boolean }) {
+  const app = useApp()
+  const [hot, setHot] = useState(false)
+  const now = app.isCurrent(song)
+  const menu = songMenu(app, song)
+  const play = () => app.play(song)
+  const fav = now && app.favorite
+
+  if (phone)
+    return (
+      <ContextMenu aria-label={song.title} items={menu}>
+        <div role="row" className="flex h-14 items-center gap-3 border-b border-border/70" onClick={play}>
+          <img src={cover(song)} alt="" className="size-10 shrink-0 rounded-[5px]" />
+          <div role="cell" className="min-w-0 flex-1">
+            <div className={cn('truncate text-[15px]', now && 'text-brand')}>
+              {song.title}
+              {fav && <Star className="ml-1.5 inline size-3 -translate-y-px text-brand" fill="currentColor" strokeWidth={0} aria-label="Favorite" />}
+            </div>
+            <div className="truncate text-[13px] text-muted-foreground">
+              {song.artist} · {song.album}
+            </div>
+          </div>
+          <div role="cell" style={small} onClick={(e) => e.stopPropagation()}>
+            <Menu aria-label={`More for ${song.title}`} items={menu} align="end" />
+          </div>
+        </div>
+      </ContextMenu>
+    )
+
+  return (
+    <ContextMenu aria-label={song.title} items={menu}>
+      <div
+        role="row"
+        className={cn('relative grid h-12 items-center gap-x-3 rounded-md px-2 select-none', cols, hot && 'bg-foreground/[0.055]')}
+        onMouseEnter={() => setHot(true)}
+        onMouseLeave={() => setHot(false)}
+        onFocus={() => setHot(true)}
+        onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setHot(false)}
+        onDoubleClick={play}
+      >
+        {/* the rule under a row starts at its text, as in the Music app */}
+        <span aria-hidden className={cn('absolute right-2 bottom-0 left-[96px] h-px bg-border', hot && 'opacity-0')} />
+        <span role="cell" className="grid place-items-center">
+          <StarToggle song={song} hot={hot} />
+        </span>
+        <span role="cell" className="relative">
+          <button type="button" aria-label={`Play ${song.title}`} onClick={play} className="relative block size-9 overflow-hidden rounded-[5px]">
+            <img src={cover(song)} alt="" className="size-full" />
+            {(hot || now) && (
+              <span className="absolute inset-0 grid place-items-center bg-black/45 text-white">
+                {now && !hot ? <AudioLines className="size-4" aria-hidden /> : <Play className="size-3.5" fill="currentColor" aria-hidden />}
+              </span>
+            )}
+          </button>
+        </span>
+        <span role="cell" className="min-w-0">
+          <span className={cn('block truncate text-[13px]', now && 'text-brand')}>{song.title}</span>
+          <span className="block truncate text-xs text-muted-foreground">{song.album}</span>
+        </span>
+        <span role="cell" className="relative min-w-0">
+          <span className="block truncate text-[13px] text-muted-foreground">{song.artist}</span>
+          {hot && (
+            <span className="absolute inset-y-0 right-0 flex items-center gap-1.5 pl-6 [background:linear-gradient(to_right,transparent,color-mix(in_srgb,var(--foreground)_5.5%,var(--background))_1.5rem)]">
+              <Tip label="Play Next">
+                <Button size="sm" icon={<ListStart />} aria-label={`Play ${song.title} next`} onClick={() => app.playNext(song)} />
+              </Tip>
+              <Tip label="Play Later">
+                <Button size="sm" icon={<ListEnd />} aria-label={`Play ${song.title} later`} onClick={() => app.playLater(song)} />
+              </Tip>
+            </span>
+          )}
+        </span>
+        <span role="cell" className="grid place-items-center" style={small}>
+          {hot ? <Menu aria-label={`More for ${song.title}`} items={menu} align="end" /> : <Ellipsis className="size-4 text-muted-foreground" aria-hidden />}
+        </span>
+      </div>
+    </ContextMenu>
+  )
+}
+
+/** A big square cover with its name under it. On hover a Play floats over the art. */
+export function Tile(props: { title: string; sub?: string; src: string; onOpen: () => void; onPlay?: () => void; className?: string }) {
+  const [hot, setHot] = useState(false)
+  return (
+    <div onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)} className={cn('min-w-0', props.className)}>
+      <div className="relative">
+        <button type="button" onClick={props.onOpen} aria-label={`Open ${props.title}`} className="block w-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2">
+          <img data-glisse-backdrop="" src={props.src} alt="" className="aspect-square w-full rounded-lg object-cover shadow-[0_4px_14px_rgb(0_0_0/0.18)]" />
+        </button>
+        {hot && props.onPlay && (
+          <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-center justify-between *:pointer-events-auto">
+            <Button icon={<Play fill="currentColor" />} aria-label={`Play ${props.title}`} onClick={props.onPlay} />
+          </div>
+        )}
+      </div>
+      <div className="mt-2 truncate text-[13px] font-medium">{props.title}</div>
+      {props.sub && <div className="truncate text-[13px] text-muted-foreground">{props.sub}</div>}
+    </div>
+  )
+}
+
+export const grid = 'grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-x-6 gap-y-7 max-[600px]:grid-cols-2 max-[600px]:gap-x-4'

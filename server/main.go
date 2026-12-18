@@ -27,8 +27,13 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
-//go:embed web
+// web holds the web remote, built from ../web into one index.html. "all:" keeps the folder's committed
+// .gitignore, so a fresh clone builds without Node and serves notBuilt instead.
+//
+//go:embed all:web
 var webFS embed.FS
+
+const notBuilt = `<!doctype html><title>Comect</title><p>The web remote isn't built. Run <code>npm ci &amp;&amp; npm run build</code> in <code>web/</code>, then rebuild the server.`
 
 func main() {
 	addr := os.Getenv("CONNECT_ADDR")
@@ -108,9 +113,15 @@ func newServer(token, country string) http.Handler {
 		return subtle.ConstantTimeCompare([]byte(got), []byte(token)) == 1
 	}
 
-	web, _ := fs.Sub(webFS, "web")
+	page, err := webFS.ReadFile("web/index.html")
+	if err != nil {
+		page = []byte(notBuilt)
+	}
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServerFS(web))
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(page)
+	})
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(r) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
