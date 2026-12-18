@@ -1,0 +1,178 @@
+/* One rule settles Glisse vs Tailwind: cascade layers, lowest first. Glisse's stylesheet sits above Tailwind's base,
+   so it still beats preflight, and below the utilities, so a utility class on a Glisse component wins. Unlayered,
+   as Glisse injects it by default, it would beat every utility (see the placeholder in index.html). */
+@layer theme, base, glisse, components, utilities;
+@import "glisse/styles.css" layer(glisse);
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Glisse and shadcn share one switch: data-theme on <html>. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+/* The two variants shadcn's Tooltip uses, copied from shadcn/tailwind.css so the CLI package isn't a dependency. */
+@custom-variant data-open {
+  &:where([data-state="open"]),
+  &:where([data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+@custom-variant data-closed {
+  &:where([data-state="closed"]),
+  &:where([data-closed]:not([data-closed="false"])) {
+    @slot;
+  }
+}
+
+@theme inline {
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-heading: var(--font-sans);
+  --color-brand: var(--brand-text);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+:root {
+  /* The one accent: Apple Music red. #E0223E fills (white on it is 4.7:1); --brand-text is every red icon and text,
+     #FF6B6F on dark as sampled from the Music app's sidebar. */
+  --lg-fill: #e0223e;
+  --lg-on: #e0223e;
+  --lg-sidebar-icon: var(--brand-text);
+  --lg-destructive: #e0223e;
+  --lg-sidebar-width: 236px;
+
+  /* Warm greys, as the Music app on macOS. */
+  --background: #fcfbfa;
+  --sidebar: #efece9;
+  --foreground: #1d1b1a;
+  --brand-text: #d01f3a;
+  --card: #ffffff;
+  --card-foreground: #1d1b1a;
+  --popover: #ffffff;
+  --popover-foreground: #1d1b1a;
+  --primary: #e0223e;
+  --primary-foreground: #ffffff;
+  --secondary: #e9e6e3;
+  --secondary-foreground: #1d1b1a;
+  --muted: rgb(40 30 20 / 0.06);
+  --muted-foreground: rgb(60 54 48 / 0.66);
+  --accent: rgb(40 30 20 / 0.05);
+  --accent-foreground: #1d1b1a;
+  --destructive: #e0223e;
+  --border: rgb(40 30 20 / 0.09);
+  --input: rgb(40 30 20 / 0.12);
+  --ring: rgb(224 34 62 / 0.5);
+  --radius: 0.625rem;
+}
+
+[data-theme="dark"] {
+  --background: #22201f;
+  --sidebar: #2c2927;
+  --foreground: #f3f0ed;
+  --brand-text: #ff6b6f;
+  --lg-sidebar-icon: var(--brand-text);
+  --card: #2a2725;
+  --card-foreground: #f3f0ed;
+  --popover: #302c2a;
+  --popover-foreground: #f3f0ed;
+  --secondary: #34302e;
+  --secondary-foreground: #f3f0ed;
+  --muted: rgb(255 245 235 / 0.08);
+  --muted-foreground: rgb(240 232 224 / 0.58);
+  --accent: rgb(255 245 235 / 0.07);
+  --accent-foreground: #f3f0ed;
+  --border: rgb(255 245 235 / 0.09);
+  --input: rgb(255 245 235 / 0.14);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+    overflow: hidden;
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+}
+
+/* Toasts: shadcn's Sonner, frosted to sit with the glass around it. */
+.cn-toast {
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+}
+
+/* Column headings of a song table, split by hairlines as in the Music app. */
+.col-head { position: relative; }
+.col-head + .col-head::before {
+  content: "";
+  position: absolute;
+  inset-block: 3px;
+  left: -6px;
+  width: 1px;
+  background: var(--border);
+}
+
+/* A song row's hover actions: plain icons, as in the Music app, not glass circles. */
+.row-actions .lg-button {
+  --lg-control-size: 24px;
+  width: 24px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--muted-foreground);
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.row-actions .lg-button::after { display: none; }
+.row-actions .lg-button:hover,
+.row-actions .lg-button[aria-expanded="true"] {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.row-actions .lg-button > svg { width: 16px; height: 16px; }
+
+/* Scrolling, everywhere. Measured with a Chrome trace while wheel-scrolling a long list, three things were redone on
+   every frame; data-scrolling and .scrolling are set by lib/scrolling.ts while something moves.
+   1. Rows passing under a still pointer turned hover on and off, re-rendering each row's actions. Nothing inside
+      what scrolls takes the pointer until it stops; the scroller itself still does, so the wheel keeps reaching it. */
+[data-scrolling] > * { pointer-events: none; }
+/* 2. In Chromium, Glisse softens a scroll view's edges with an SVG blur over the whole view, redrawn each frame.
+      Its mask fade stays, so rows still fade out under the toolbar and the player. */
+.lg-scroll[data-soften="filter"] { filter: none !important; }
+/* 3. Glass bends what's under it with an SVG filter, redrawn each frame while rows move beneath. While something
+      scrolls it frosts instead, as Glisse's glass does outside Chromium, and bends again once it stops. */
+.scrolling .lg-glass { --lg-filter: var(--lg-finish) !important; }
+/* 4. Glisse hides a scroll view's own scrollbar and keeps a stand-in beside it in step from JS, both ways. Under
+      Firefox's async scrolling the view reports a stale position, so the stand-in wrote it back mid-scroll, cutting
+      each wheel gesture short (in Zen, 60 wheel ticks went 2000px instead of 2972px). The view keeps its own
+      scrollbar instead; thin, so Chromium takes it over the hiding ::-webkit-scrollbar rule. */
+.lg-scroll > .lg-scroller { display: none !important; }
+.lg-scroll[data-soften] > :first-child { scrollbar-width: thin; margin-inline-end: 0; }

@@ -125,3 +125,24 @@ func TestLoadToken(t *testing.T) {
 		t.Fatal("an empty token file must not give an empty token") // an empty token would open every route
 	}
 }
+
+func TestIndex(t *testing.T) {
+	srv := httptest.NewServer(newServer("secret", "us"))
+	defer srv.Close()
+	res, err := http.Get(srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	// the page itself is public; it asks for the token
+	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("GET /: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	if res, err = http.Get(srv.URL + "/.gitignore"); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("GET /.gitignore: want 404, got %d", res.StatusCode)
+	}
+}

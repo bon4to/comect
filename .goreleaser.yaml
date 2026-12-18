@@ -6,6 +6,9 @@ project_name: comect
 
 before:
   hooks:
+    # the web remote, which the binaries embed
+    - npm ci --prefix web
+    - npm run build --prefix web
     - go -C server test ./...
 
 builds:

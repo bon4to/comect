@@ -10,7 +10,7 @@ Control the Music app on your iPhone from any browser. Self-hosted and free: no 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/remote-dark.png">
-  <img src="assets/screenshots/remote-light.png" width="480" alt="Web remote: now playing, playback controls and Apple Music search results">
+  <img src="assets/screenshots/remote-light.png" width="480" alt="Web remote: catalog search results, the floating player and the Now Playing panel">
 </picture>
 
 ## Features
@@ -72,7 +72,7 @@ docker run -d --restart unless-stopped -p 8080:8080 -e CONNECT_TOKEN ghcr.io/bon
 
 Open `http://<server-ip>:8080` (not `localhost`), enter the token, then pair the iPhone with **Pair a device**. Inside Docker the server can't see your network address, so the QR code is only right when the page is opened through it.
 
-**From source.** Needs Go: `cd server && go run .`. Or with Docker Compose: `CONNECT_TOKEN=... docker compose up -d`.
+**From source.** Needs Go and Node: `cd web && npm ci && npm run build`, then `cd ../server && go run .`. Or with Docker Compose, which builds both: `CONNECT_TOKEN=... docker compose up -d`.
 
 ## Configuration
 
@@ -94,7 +94,8 @@ Away from home, reach the server through [Tailscale](https://tailscale.com) rath
 
 ## Limitations
 
-- iOS doesn't expose the Up Next list, so the remote can add to the queue but not show it ([#9](https://github.com/bon4to/comect/issues/9)).
+- iOS doesn't expose the Up Next list, so the remote's queue shows only the songs it queued itself ([#9](https://github.com/bon4to/comect/issues/9)).
+- The phone sends playlists by name only, so the remote plays a playlist but can't list its songs yet ([#8](https://github.com/bon4to/comect/issues/8)).
 - The app plays silent audio in the background so iOS doesn't suspend it. Force-quitting the app disconnects the remote.
 - Search uses the public iTunes Search API, which misses some songs ([#1](https://github.com/bon4to/comect/issues/1)).
 - Add-to-playlist uses a deprecated API and may only work for some playlists.
