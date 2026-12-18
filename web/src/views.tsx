@@ -1,5 +1,5 @@
 import { Button, SegmentedControl, type MenuEntry } from 'glisse'
-import { ArrowDown, Play, Shuffle, Star } from 'lucide-react'
+import { ArrowDown, CircleAlert, ListEnd, ListMusic, MicVocal, Play, Search, SearchX, Shuffle, SquareStack, Star } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -10,7 +10,7 @@ import { complete } from './lib/paged'
 import { image } from './lib/image'
 import { rank, type Kind } from './lib/rank'
 import { coverOf, isFavorites, minSearch, request, sized, useApp, useLookup, useMedia, type Collection, type Song, type Store, type View } from './store'
-import { Cover, Empty, grid, OfflineBanner, PageTitle, SkeletonGrid, SkeletonRows, SongCover, SongTable, Tile, Tip, useGrow } from './ui'
+import { Cover, Empty, grid, Note, OfflineBanner, PageTitle, SkeletonGrid, SkeletonRows, SongCover, SongTable, Tile, Tip, useGrow } from './ui'
 
 /** What the toolbar calls each page, and what its find field searches. */
 export const titles: Partial<Record<View, string>> = {
@@ -126,7 +126,7 @@ function Browse() {
   const artists = app.artists?.items ?? []
   if (!lists.length && !albums.length && !artists.length)
     return app.link === 'offline' ? (
-      <Empty>Search the catalog for artists, albums and songs. Your library shows here once the iPhone connects.</Empty>
+      <Empty icon={<Search />}>Search the catalog for artists, albums and songs. Your library shows here once the iPhone connects.</Empty>
     ) : (
       <SearchSkeleton label="Loading your library" />
     )
@@ -202,7 +202,7 @@ function SearchView() {
       ) : r.order.length ? (
         <div>{r.order.map((k) => sections[k])}</div>
       ) : (
-        <Empty>Nothing in the catalog matches “{found.q}”.</Empty>
+        <Empty icon={<SearchX />}>Nothing in the catalog matches “{found.q}”.</Empty>
       )}
     </>
   )
@@ -250,7 +250,7 @@ function AlbumGrid() {
     <>
       <LibraryHead />
       {!app.albums ? (
-        app.link === 'offline' ? <Empty>Your albums show here once the iPhone connects.</Empty> : <SkeletonGrid />
+        app.link === 'offline' ? <Empty icon={<SquareStack />}>Your albums show here once the iPhone connects.</Empty> : <SkeletonGrid />
       ) : list.length ? (
         <Grid items={list}>
           {(a) => {
@@ -269,9 +269,9 @@ function AlbumGrid() {
           }}
         </Grid>
       ) : app.find ? (
-        <Empty>No albums match “{app.find}”.</Empty>
+        <Empty icon={<SearchX />}>No albums match “{app.find}”.</Empty>
       ) : complete(app.albums) ? (
-        <Empty>No albums on your iPhone.</Empty>
+        <Empty icon={<SquareStack />}>No albums on your iPhone.</Empty>
       ) : (
         <SkeletonGrid />
       )}
@@ -288,15 +288,15 @@ function ArtistGrid() {
     <>
       <LibraryHead />
       {!app.artists ? (
-        app.link === 'offline' ? <Empty>Your artists show here once the iPhone connects.</Empty> : <SkeletonGrid />
+        app.link === 'offline' ? <Empty icon={<MicVocal />}>Your artists show here once the iPhone connects.</Empty> : <SkeletonGrid />
       ) : list.length ? (
         <Grid items={list}>
           {(a) => <Tile key={a.id} round title={a.name} sub={a.genre} album={a.album} onOpen={() => app.open({ kind: 'artist', id: a.id })} />}
         </Grid>
       ) : app.find ? (
-        <Empty>No artists match “{app.find}”.</Empty>
+        <Empty icon={<SearchX />}>No artists match “{app.find}”.</Empty>
       ) : complete(app.artists) ? (
-        <Empty>No artists on your iPhone.</Empty>
+        <Empty icon={<MicVocal />}>No artists on your iPhone.</Empty>
       ) : (
         <SkeletonGrid />
       )}
@@ -312,7 +312,7 @@ function PlaylistGrid() {
     <>
       <LibraryHead />
       {!app.playlists ? (
-        app.link === 'offline' ? <Empty>Your playlists show here once the iPhone connects.</Empty> : <SkeletonGrid />
+        app.link === 'offline' ? <Empty icon={<ListMusic />}>Your playlists show here once the iPhone connects.</Empty> : <SkeletonGrid />
       ) : list.length ? (
         <div className={grid}>
           {list.map((p) => {
@@ -330,9 +330,9 @@ function PlaylistGrid() {
           })}
         </div>
       ) : app.find ? (
-        <Empty>No playlists match “{app.find}”.</Empty>
+        <Empty icon={<SearchX />}>No playlists match “{app.find}”.</Empty>
       ) : (
-        <Empty>No playlists on your iPhone.</Empty>
+        <Empty icon={<ListMusic />}>No playlists on your iPhone.</Empty>
       )}
     </>
   )
@@ -437,13 +437,13 @@ function Detail({ c }: { c: Collection }) {
     ''
   const body = (cap?: number) =>
     !page ? (
-      app.link === 'offline' ? <Empty>The songs show here once the iPhone connects.</Empty> : <SkeletonRows />
+      app.link === 'offline' ? <Empty icon={<Note />}>The songs show here once the iPhone connects.</Empty> : <SkeletonRows />
     ) : list.length ? (
       <SongTable songs={list.slice(0, cap)} from={{ c, name, artist: page.artist }} album={c.kind === 'album'} />
     ) : app.find ? (
-      <Empty>No songs match “{app.find}”.</Empty>
+      <Empty icon={<SearchX />}>No songs match “{app.find}”.</Empty>
     ) : complete(page) ? (
-      <Empty>No songs here yet.</Empty>
+      <Empty icon={<Note />}>No songs here yet.</Empty>
     ) : (
       <SkeletonRows />
     )
@@ -602,13 +602,13 @@ function CatalogDetail({ c }: { c: Collection }) {
     page === undefined ? (
       <SkeletonRows />
     ) : page === null ? (
-      <Empty>Comect couldn’t load this from the catalog.</Empty>
+      <Empty icon={<CircleAlert />}>Comect couldn’t load this from the catalog.</Empty>
     ) : list.length ? (
       <SongTable songs={list.slice(0, cap)} from={{ name, artist: page.artist }} album={c.kind === 'album'} />
     ) : app.find ? (
-      <Empty>No songs match “{app.find}”.</Empty>
+      <Empty icon={<SearchX />}>No songs match “{app.find}”.</Empty>
     ) : (
-      <Empty>No songs here.</Empty>
+      <Empty icon={<Note />}>No songs here.</Empty>
     )
   // an artist without a picture of its own shows its top song's cover
   const art = page?.artwork || image(songs[0]?.artwork && sized(songs[0].artwork, 1000))
@@ -688,7 +688,7 @@ function QueueView() {
           ))}
         </ol>
       ) : (
-        <Empty>Nothing queued from Comect yet. Use Play Next or Play Later on a song.</Empty>
+        <Empty icon={<ListEnd />}>Nothing queued from Comect yet. Use Play Next or Play Later on a song.</Empty>
       )}
       <p className="mt-4 px-2 text-xs text-muted-foreground">
         Songs queued in the Music app itself aren’t shown: iOS doesn’t share its Up Next list. Play Later adds after what the Music app already has queued.

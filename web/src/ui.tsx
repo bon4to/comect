@@ -157,8 +157,14 @@ export function PageTitle({ title, sub, children }: { title: string; sub?: strin
   )
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <p className="py-16 text-center text-sm text-muted-foreground">{children}</p>
+/** A page with nothing to show: a large, thin icon over one line, as the Music app draws its empty views. */
+export function Empty({ icon, children }: { icon: ReactElement; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 py-16 text-center text-sm text-muted-foreground [&>svg]:size-10 [&>svg]:stroke-[1.5]">
+      {icon}
+      <p>{children}</p>
+    </div>
+  )
 }
 
 const banners = {
