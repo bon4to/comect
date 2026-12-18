@@ -1,10 +1,21 @@
-# Built on the runner's own architecture and cross-compiled, so arm64 images need no emulation.
+# Build from the repository root: docker build -f server/Dockerfile .
+# Both build stages run on the runner's own architecture: the web remote is plain HTML and Go
+# cross-compiles, so arm64 images need no emulation.
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+# writes /src/server/web/index.html
+RUN npm run build
+
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS TARGETARCH
-WORKDIR /src
-COPY go.mod go.sum ./
+WORKDIR /src/server
+COPY server/go.mod server/go.sum ./
 RUN go mod download
-COPY . .
+COPY server/ ./
+COPY --from=web /src/server/web/index.html web/
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /comect .
 
 FROM gcr.io/distroless/static:nonroot
