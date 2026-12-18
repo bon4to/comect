@@ -49,12 +49,16 @@ export function Tip({ label, keys, children }: { label: string; keys?: string[];
   )
 }
 
-/** Glisse menus have no submenus, so "Add to Playlist" heads an indented list of the playlists. */
+/**
+ * Glisse menus have no submenus, so "Add to Playlist" heads the five playlists added to last. A library can hold
+ * hundreds, so the rest sit behind "More Playlists…", which opens a picker with a search field.
+ */
 export const playlistItems = (app: Store, song: Song): MenuEntry[] =>
   app.playlists?.length
     ? [
         { label: 'Add to Playlist', icon: <ListPlus />, disabled: true },
-        ...app.playlists.map((p) => ({ label: p.name, onSelect: () => app.addToPlaylist(song, p) })),
+        ...app.menuPlaylists.map((p) => ({ label: p.name, onSelect: () => app.addToPlaylist(song, p) })),
+        ...(app.playlists.length > app.menuPlaylists.length ? [{ label: 'More Playlists…', onSelect: () => app.pickPlaylist(song) }] : []),
       ]
     : []
 

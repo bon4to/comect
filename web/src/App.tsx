@@ -61,6 +61,7 @@ function Shell() {
     <>
       {phone ? <PhoneShell /> : <DesktopShell />}
       <TokenModal />
+      <PlaylistPicker />
       <Toaster theme={theme} position={phone ? 'top-center' : 'bottom-right'} offset={phone ? undefined : { bottom: 92, right: 24 }} />
     </>
   )
@@ -291,6 +292,43 @@ function PhoneShell() {
       </div>
       <NowPlayingSheet open={sheetOver === app.route} onOpenChange={(o) => setSheetOver(o ? app.route : null)} />
     </div>
+  )
+}
+
+/** Every playlist, filterable: what "More Playlists…" opens when a menu's five aren't enough. */
+function PlaylistPicker() {
+  const app = useApp()
+  const [q, setQ] = useState('')
+  const song = app.picking
+  const lists = (app.playlists ?? []).filter((p) => p.name.toLowerCase().includes(q.trim().toLowerCase()))
+  const close = () => {
+    app.pickPlaylist(null)
+    setQ('')
+  }
+  return (
+    <Modal open={song !== null} onOpenChange={(open) => !open && close()} title="Add to Playlist" size="sm">
+      <div className="flex w-full flex-col gap-3 text-[13px]">
+        {song && <p className="truncate text-muted-foreground">“{song.title}” — {song.artist}</p>}
+        <SearchField aria-label="Find a playlist" placeholder="Find a playlist" value={q} onValueChange={setQ} autoFocus className="max-w-none" />
+        <ul aria-label="Playlists" className="-mx-1 max-h-[min(50vh,360px)] overflow-y-auto">
+          {lists.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                className="w-full truncate rounded-md px-3 py-2 text-left hover:bg-foreground/[0.06] focus-visible:bg-foreground/[0.06] focus-visible:outline-none"
+                onClick={() => {
+                  if (song) app.addToPlaylist(song, p)
+                  close()
+                }}
+              >
+                {p.name}
+              </button>
+            </li>
+          ))}
+          {lists.length === 0 && <li className="px-3 py-6 text-center text-muted-foreground">No playlist matches “{q.trim()}”</li>}
+        </ul>
+      </div>
+    </Modal>
   )
 }
 

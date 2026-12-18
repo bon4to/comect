@@ -71,10 +71,26 @@ function send(cmd: string, args: Record<string, unknown> = {}) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ cmd, ...args }))
 }
 
+/** Playlist IDs most recently added to, newest first; menus offer these before the rest. */
+function savedRecentLists(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem('recentPlaylists') ?? '[]')
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** How many playlists a menu lists before "More Playlists…". */
+const menuLists = 5
+
 function useStore() {
   const [token, setToken] = useState(savedToken)
   const [tokenOpen, setTokenOpen] = useState(!token)
   const [tokenRejected, setTokenRejected] = useState(false)
+  /** The song whose "More Playlists…" picker is open. */
+  const [picking, setPicking] = useState<Song | null>(null)
+  const [recentLists, setRecentLists] = useState<string[]>(savedRecentLists)
   const [attempt, setAttempt] = useState(0)
   const [server, setServer] = useState<'connecting' | 'open' | 'closed'>('connecting')
   const [phone, setPhone] = useState<boolean | null>(null)
@@ -298,7 +314,18 @@ function useStore() {
       if (!live()) return
       send('addToPlaylist', { id: song.id, playlist: p.id })
       toast(`Added “${song.title}” to ${p.name}`)
+      const ids = [p.id, ...recentLists.filter((id) => id !== p.id)].slice(0, menuLists)
+      setRecentLists(ids)
+      localStorage.setItem('recentPlaylists', JSON.stringify(ids))
     },
+    /** Up to five playlists for a menu: the ones added to last, then the phone's order. */
+    menuPlaylists: (() => {
+      const all = playlists ?? []
+      const recent = recentLists.flatMap((id) => all.filter((p) => p.id === id))
+      return [...recent, ...all.filter((p) => !recentLists.includes(p.id))].slice(0, menuLists)
+    })(),
+    picking,
+    pickPlaylist: setPicking,
   }
 }
 
