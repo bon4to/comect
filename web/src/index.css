@@ -158,3 +158,15 @@
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 .row-actions .lg-button > svg { width: 16px; height: 16px; }
+
+/* Scrolling, everywhere. Measured with a Chrome trace while wheel-scrolling a long list, three things were redone on
+   every frame; data-scrolling and .scrolling are set by lib/scrolling.ts while something moves.
+   1. Rows passing under a still pointer turned hover on and off, re-rendering each row's actions. Nothing inside
+      what scrolls takes the pointer until it stops; the scroller itself still does, so the wheel keeps reaching it. */
+[data-scrolling] > * { pointer-events: none; }
+/* 2. In Chromium, Glisse softens a scroll view's edges with an SVG blur over the whole view, redrawn each frame.
+      Its mask fade stays, so rows still fade out under the toolbar and the player. */
+.lg-scroll[data-soften="filter"] { filter: none !important; }
+/* 3. Glass bends what's under it with an SVG filter, redrawn each frame while rows move beneath. While something
+      scrolls it frosts instead, as Glisse's glass does outside Chromium, and bends again once it stops. */
+.scrolling .lg-glass { --lg-filter: var(--lg-finish) !important; }
