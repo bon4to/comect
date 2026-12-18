@@ -3,6 +3,7 @@
 # Comect
 
 [![CI](https://github.com/bon4to/comect/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/bon4to/comect/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/bon4to/comect)](https://github.com/bon4to/comect/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Control the Music app on your iPhone from any browser, like Spotify Connect for Apple Music. Self-hosted.
@@ -29,10 +30,13 @@ The Music app stays the player. The iPhone app is only middleware: it receives c
 
 ```sh
 export CONNECT_TOKEN=$(openssl rand -hex 24)   # keep this, the phone and browser need it
-docker compose up -d
+docker run -d --restart unless-stopped -p 8080:8080 -e CONNECT_TOKEN ghcr.io/bon4to/comect
 ```
 
-Or without Docker: `cd server && CONNECT_TOKEN=... go run .`
+Other ways:
+
+- **Binary:** download the archive for your system from [Releases](https://github.com/bon4to/comect/releases/latest), unpack it, and run `CONNECT_TOKEN=... ./comect`.
+- **From source:** `docker compose up -d`, or `cd server && CONNECT_TOKEN=... go run .`
 
 | Variable | Default | |
 |---|---|---|
