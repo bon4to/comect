@@ -28,7 +28,6 @@ import { createRef, useEffect, useState, type CSSProperties, type FormEvent, typ
 import { Kbd } from '@/components/ui/kbd'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
 import { coverOf, isFavorites, StoreProvider, useApp, useMedia, type Route, type Sort, type Store, type View } from './store'
 import { Capsule, MiniPlayer, mod, NowPlayingPanel, NowPlayingSheet } from './player'
 import { Logo } from './ui'
@@ -166,16 +165,10 @@ const flat = {
   '--lg-sidebar-glass': 'var(--sidebar)',
 } as CSSProperties
 
-/** Where the Music app shows the account: whether the iPhone this remote drives is reachable. */
+/** Why the iPhone isn't driving the remote. Shown only then: like the Music app, a working connection says nothing. */
 function DeviceStatus() {
   const app = useApp()
-  const off = app.link === 'offline'
-  return (
-    <span className={cn('flex items-center gap-1.5 text-xs', off ? 'text-brand' : 'text-muted-foreground')}>
-      <span className={cn('block size-1.5 rounded-full', off ? 'ring-[1.5px] ring-brand ring-inset' : 'bg-current')} aria-hidden />
-      {off ? 'Offline' : app.link === 'connected' ? 'Connected' : 'Connecting…'}
-    </span>
-  )
+  return app.link === 'offline' ? <span className="text-brand">Offline</span> : <span className="text-muted-foreground">Connecting…</span>
 }
 
 // Home and the Library's Recently Added and Songs wait for the phone to send that data (#7, #8), so the sidebar has
@@ -249,18 +242,7 @@ function DesktopShell() {
         </SidebarContent>
         <SidebarFooter>
           <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton value="device">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-foreground/10 text-foreground">
-                  <Smartphone className="size-4" strokeWidth={1.75} />
-                </span>
-                <span className="font-medium">iPhone</span>
-              </SidebarMenuButton>
-              {/* Glisse's badge is 30px tall from the top; this row is taller, so stretch it to centre the status. */}
-              <SidebarMenuBadge className="bottom-0 h-auto">
-                <DeviceStatus />
-              </SidebarMenuBadge>
-            </SidebarMenuItem>
+            <Item value="device" icon={<Smartphone />} label="iPhone" badge={app.link !== 'connected' && <DeviceStatus />} />
           </SidebarMenu>
         </SidebarFooter>
       </Sidebar>
