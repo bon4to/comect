@@ -180,8 +180,13 @@ function DeviceStatus() {
 
 // Home and the Library's Recently Added and Songs wait for the phone to send that data (#7, #8), so the sidebar has
 // only what works today: search, artists, albums, playlists and the iPhone.
+/** How many playlists the sidebar lists before "See More", and how many more each press shows. */
+const sidebarLists = 6
+
 function DesktopShell() {
   const app = useApp()
+  const [lists, setLists] = useState(sidebarLists)
+  const total = app.playlists?.length ?? 0
   const title = !app.route.detail && titles[app.route.view]
   const items: ToolbarEntry[] = []
   if (app.route.detail) items.push([{ label: 'Back', icon: <ChevronLeft />, onSelect: app.back }])
@@ -223,7 +228,7 @@ function DesktopShell() {
             <SidebarGroupContent>
               <SidebarMenu>
                 <Item value="playlists" icon={<LayoutGrid />} label="All Playlists" />
-                {app.playlists?.map((p) => (
+                {app.playlists?.slice(0, lists).map((p) => (
                   <Item
                     key={p.id}
                     value={`playlist:${p.id}`}
@@ -231,6 +236,13 @@ function DesktopShell() {
                     label={p.name}
                   />
                 ))}
+                {total > sidebarLists && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton className="text-[13px] font-medium text-brand" onClick={() => setLists(lists < total ? lists + sidebarLists : sidebarLists)}>
+                      {lists < total ? 'See More' : 'See Less'}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
