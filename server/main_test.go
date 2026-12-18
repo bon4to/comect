@@ -251,6 +251,15 @@ func TestCatalog(t *testing.T) {
 	defer stub.Close()
 	defer func(was string) { itunes = was }(itunes)
 	itunes = stub.URL
+	// Apple Music's public artist pages: Queen's shares a picture, Jack Johnson's none
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/us/artist/3296287" {
+			_, _ = w.Write([]byte(`<html><head><meta property="og:image" content="https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages/q.png/1200x630cw.png"></head></html>`))
+		}
+	}))
+	defer site.Close()
+	defer func(was string) { appleMusic = was }(appleMusic)
+	appleMusic = site.URL
 
 	srv := httptest.NewServer(newServer("secret", "us"))
 	defer srv.Close()
@@ -331,12 +340,13 @@ func TestCatalog(t *testing.T) {
 	if c := called(); !strings.Contains(c[len(c)-1], "attribute=artistTerm") || !strings.Contains(c[len(c)-1], "term=Queen") {
 		t.Fatalf("artist lookup should search the artist's songs, made %v", c)
 	}
-	if queen.Name != "Queen" || len(queen.Songs) != 1 || queen.Songs[0].Title != "Bohemian Rhapsody" {
+	if queen.Name != "Queen" || len(queen.Songs) != 1 || queen.Songs[0].Title != "Bohemian Rhapsody" ||
+		queen.Artwork != "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages/q.png/1000x1000cc.jpg" {
 		t.Fatalf("artist lookup: %+v", queen)
 	}
 	// none of its songs in the search: the lookup's stay
 	var jack page
-	if code := get("/api/lookup?id=909253", "secret", &jack); code != http.StatusOK || len(jack.Songs) != 1 || jack.Songs[0].Title != "A Live Cut" {
+	if code := get("/api/lookup?id=909253", "secret", &jack); code != http.StatusOK || len(jack.Songs) != 1 || jack.Songs[0].Title != "A Live Cut" || jack.Artwork != "" {
 		t.Fatalf("artist lookup without search hits: %d %+v", code, jack)
 	}
 	if code := get("/api/lookup?id=42", "secret", nil); code != http.StatusNotFound {

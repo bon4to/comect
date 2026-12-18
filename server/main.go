@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -18,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -393,12 +395,52 @@ func lookup(w http.ResponseWriter, r *http.Request, country string) {
 	// An artist's lookup lists its songs in no useful order (live cuts and remixes first); search ranks them by
 	// popularity, so its top songs come from a search for its name, kept to its own. The lookup's stay if that fails.
 	if head := results[0]; head.Wrapper == "artist" {
+		pic := make(chan string, 1)
+		go func() { pic <- picture(r.Context(), country, q) }()
 		found, err := ask(r.Context(), "search", url.Values{"term": {head.Artist}, "entity": {"song"}, "attribute": {"artistTerm"}, "limit": {"100"}, "country": {country}})
 		if top := songsBy(found, head.ArtistID, 50); err == nil && len(top) > 0 {
 			p.Songs = top
 		}
+		p.Artwork = <-pic
 	}
 	reply(w, p)
+}
+
+// appleMusic is the public Apple Music site; tests point it at a stub.
+var appleMusic = "https://music.apple.com"
+
+// ogImage finds the picture an Apple Music page shares, on Apple's image CDN, without its size suffix.
+var ogImage = regexp.MustCompile(`<meta property="og:image" content="(https://is[1-5]-ssl\.mzstatic\.com/image/thumb/[^"]+)/\d+x\d+[a-z]*\.(?:png|jpe?g)"`)
+
+// pictures caches each artist's picture by country and ID, "" for one with none.
+var pictures sync.Map
+
+// picture returns an artist's picture as Apple Music shows it, square, or "" for none. The iTunes API has none; the
+// artist's public Apple Music page names it in an og:image tag near its top, so only the first 64 KB are read.
+// shortcut: this reads a public web page, not an API, and may break if Apple changes it; the page then falls back to
+// the artist's top album cover.
+func picture(ctx context.Context, country, artist string) string {
+	key := country + "/" + artist
+	if v, ok := pictures.Load(key); ok {
+		return v.(string)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, appleMusic+"/"+url.PathEscape(country)+"/artist/"+artist, nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "" // not cached: the next visit tries again
+	}
+	defer res.Body.Close()
+	found := ""
+	if res.StatusCode == http.StatusOK {
+		head, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+		if m := ogImage.FindSubmatch(head); m != nil {
+			found = string(m[1]) + "/1000x1000cc.jpg"
+		}
+	}
+	pictures.Store(key, found)
+	return found
 }
 
 // songsBy keeps up to n of one artist's own songs, in the order given.
