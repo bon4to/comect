@@ -1,12 +1,14 @@
 import { Button, ContextMenu, Glass, Menu, type MenuEntry } from 'glisse'
-import { AudioLines, Ellipsis, ListEnd, ListPlus, ListStart, Play, Star, WifiOff } from 'lucide-react'
-import { useState, type CSSProperties, type ReactElement, type ReactNode, type SVGProps } from 'react'
+import { AudioLines, Disc3, Ellipsis, ListEnd, ListPlus, ListStart, MicVocal, Play, Star, WifiOff } from 'lucide-react'
+import { useEffect, useState, type CSSProperties, type ReactElement, type ReactNode, type SVGProps } from 'react'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { artwork, seedOf } from './lib/art'
-import { useApp, useMedia, type Song, type Store } from './store'
+import { useApp, useMedia, useThumb, type Collection, type Song, type Store } from './store'
+
+export const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /** The Comect mark from assets/icon.svg, without its tile: the paths alone, in the text colour. */
 export function Logo({ className }: { className?: string }) {
@@ -94,15 +96,23 @@ export const playlistItems = (app: Store, song: Song): MenuEntry[] =>
       ]
     : []
 
-export const songMenu = (app: Store, song: Song): MenuEntry[] => {
+/** A song's "…" menu and right-click. `play` plays it where it is listed: in its playlist, album or artist. */
+export const songMenu = (app: Store, song: Song, play = () => app.play(song)): MenuEntry[] => {
+  const { albumId, artistId } = song
   const menu: MenuEntry[] = [
-    { label: 'Play', icon: <Play />, onSelect: () => app.play(song) },
+    { label: 'Play', icon: <Play />, onSelect: play },
     { label: 'Play Next', icon: <ListStart />, onSelect: () => app.playNext(song) },
     { label: 'Play Later', icon: <ListEnd />, onSelect: () => app.playLater(song) },
   ]
   // The phone favorites only the song playing.
   if (app.isCurrent(song) && app.favorite !== null)
     menu.push('separator', { label: app.favorite ? 'Undo Favorite' : 'Favorite', icon: <Star />, onSelect: app.toggleFavorite })
+  // only a library song has an album and artist to open; a catalog song from search has neither
+  menu.push(
+    'separator',
+    { label: 'Go to Album', icon: <Disc3 />, disabled: !albumId, onSelect: () => albumId && app.open({ kind: 'album', id: albumId }) },
+    { label: 'Go to Artist', icon: <MicVocal />, disabled: !artistId, onSelect: () => artistId && app.open({ kind: 'artist', id: artistId }) },
+  )
   const lists = playlistItems(app, song)
   return lists.length ? [...menu, 'separator', ...lists] : menu
 }
@@ -212,57 +222,135 @@ function StarToggle({ song, hot }: { song: Song; hot: boolean }) {
   )
 }
 
-const cols = 'grid-cols-[28px_40px_minmax(0,1.5fr)_minmax(0,1fr)_32px]'
+const cols = {
+  search: 'grid-cols-[28px_40px_minmax(0,1.5fr)_minmax(0,1fr)_32px]',
+  list: 'grid-cols-[28px_40px_minmax(0,1.5fr)_minmax(0,1fr)_56px_32px]',
+  album: 'grid-cols-[28px_28px_minmax(0,1fr)_56px_32px]',
+}
+type Mode = keyof typeof cols
+/** The collection a table lists: its name, and for an album, its artist. */
+type Collected = Collection & { name: string; artist?: string }
 
-/** A table of songs, as the Music app lists them: Song | Artist, thin rules, a red star on a favorite. */
-export function SongTable({ songs }: { songs: Song[] }) {
+/** Renders a long list in steps, the next one once the end of what shows scrolls into view. */
+export function useGrow(total: number, step = 150) {
+  const [shown, setShown] = useState(step)
+  const [end, setEnd] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!end) return
+    // a new observer after each step: it reports at once if the end is still in view
+    const seen = new IntersectionObserver(([e]) => e.isIntersecting && setShown((n) => n + step))
+    seen.observe(end)
+    return () => seen.disconnect()
+  }, [end, shown, step])
+  return [Math.min(shown, total), shown < total ? <div ref={setEnd} aria-hidden className="h-px" /> : null] as const
+}
+
+/**
+ * A cover: `src` when there is one (iTunes'), else the album's from the phone, asked for once it scrolls into view.
+ * Grey while it comes; a drawn one when there is none.
+ */
+export function Cover({ src, album, seed, backdrop, className }: { src?: string; album?: string; seed: string; backdrop?: boolean; className?: string }) {
+  const app = useApp()
+  const [ref, thumb] = useThumb(src ? undefined : album, app.link === 'connected')
+  const shown = src || (album && thumb === undefined ? '' : thumb || artwork(seedOf(seed)))
+  return shown ? (
+    <img ref={ref} data-glisse-backdrop={backdrop ? '' : undefined} src={shown} alt="" className={className} />
+  ) : (
+    <span ref={ref} className={cn('block bg-foreground/10', className)} />
+  )
+}
+
+/**
+ * A table of songs, as the Music app lists them: Song | Artist | Time, thin rules, a red star on a favorite. A song
+ * from search has no time. An album shows track numbers instead of covers, and no Artist column. In a collection
+ * (`from`) a row plays the collection from that song.
+ */
+export function SongTable({ songs, from, album = false }: { songs: Song[]; from?: Collected; album?: boolean }) {
   const phone = useMedia('(max-width: 600px)')
+  const [count, more] = useGrow(songs.length)
+  const mode: Mode = album ? 'album' : from ? 'list' : 'search'
   return (
     <div role="table" aria-label="Songs">
       {!phone && (
-        <div role="row" className={cn('grid h-8 items-center gap-x-3 px-2 text-xs font-semibold text-muted-foreground', cols)}>
+        <div role="row" className={cn('grid h-8 items-center gap-x-3 px-2 text-xs font-semibold text-muted-foreground', cols[mode])}>
           <span role="columnheader" aria-label="Favorite" />
-          <span role="columnheader" aria-label="Artwork" />
+          <span role="columnheader" aria-label={album ? 'Track' : 'Artwork'} />
           <span role="columnheader" className="col-head">
             Song
           </span>
-          <span role="columnheader" className="col-head">
-            Artist
-          </span>
+          {!album && (
+            <span role="columnheader" className="col-head">
+              Artist
+            </span>
+          )}
+          {mode !== 'search' && (
+            <span role="columnheader" className="col-head text-right">
+              Time
+            </span>
+          )}
           <span role="columnheader" aria-label="Actions" />
         </div>
       )}
-      {songs.map((s) => (
-        <SongRow key={s.id} song={s} phone={phone} />
+      {songs.slice(0, count).map((s, i) => (
+        // a playlist may hold a song twice
+        <SongRow key={`${s.id}-${i}`} song={s} from={from} mode={mode} phone={phone} />
       ))}
+      {more}
     </div>
   )
 }
 
-/** A cover from iTunes, or a drawn one when it has none. */
-const cover = (s: Song) => s.artwork || artwork(seedOf(s.album || s.title))
+/** Play Next, Play Later and Add to Playlist, floating at the end of a row's last column under the pointer. */
+function RowActions({ song }: { song: Song }) {
+  const app = useApp()
+  return (
+    <span className="row-actions absolute inset-y-0 right-0 flex items-center gap-1 pl-6 [background:linear-gradient(to_right,transparent,color-mix(in_srgb,var(--foreground)_5.5%,var(--background))_1.5rem)]">
+      <Tip label="Play Next">
+        <Button size="sm" icon={<ListStart />} aria-label={`Play ${song.title} next`} onClick={() => app.playNext(song)} />
+      </Tip>
+      <Tip label="Play Later">
+        <Button size="sm" icon={<ListEnd />} aria-label={`Play ${song.title} later`} onClick={() => app.playLater(song)} />
+      </Tip>
+      {app.playlists?.length ? (
+        <Tip label="Add to Playlist">
+          <span>
+            <Menu aria-label={`Add ${song.title} to a playlist`} icon={<ListPlus />} items={playlistItems(app, song).slice(1)} align="end" />
+          </span>
+        </Tip>
+      ) : null}
+    </span>
+  )
+}
 
-function SongRow({ song, phone }: { song: Song; phone: boolean }) {
+function SongRow({ song, from, mode, phone }: { song: Song; from?: Collected; mode: Mode; phone: boolean }) {
   const app = useApp()
   const [hot, setHot] = useState(false)
   const now = app.isCurrent(song)
-  const menu = songMenu(app, song)
-  const play = () => app.play(song)
+  const play = () => (from ? app.playCollection(from, from.name, { from: song }) : app.play(song))
+  const menu = songMenu(app, song, play)
   const fav = now && app.favorite
+  const album = mode === 'album'
+  const cover = <Cover src={song.artwork} album={song.albumId} seed={song.album || song.title} className="size-full" />
 
   if (phone)
     return (
       <ContextMenu aria-label={song.title} items={menu}>
         <div role="row" className="flex h-14 items-center gap-3 border-b border-border/70" onClick={play}>
-          <img src={cover(song)} alt="" className="size-10 shrink-0 rounded-[5px]" />
+          {album ? (
+            <span className={cn('w-5 shrink-0 text-right text-[13px] tabular-nums text-muted-foreground', now && 'text-brand')}>{song.track || ''}</span>
+          ) : (
+            <span className="size-10 shrink-0 overflow-hidden rounded-[5px]">{cover}</span>
+          )}
           <div role="cell" className="min-w-0 flex-1">
             <div className={cn('truncate text-[15px]', now && 'text-brand')}>
               {song.title}
               {fav && <Star className="ml-1.5 inline size-3 -translate-y-px text-brand" fill="currentColor" strokeWidth={0} aria-label="Favorite" />}
             </div>
-            <div className="truncate text-[13px] text-muted-foreground">
-              {song.artist} · {song.album}
-            </div>
+            {!album && (
+              <div className="truncate text-[13px] text-muted-foreground">
+                {song.artist} · {song.album}
+              </div>
+            )}
           </div>
           <div role="cell" style={small} onClick={(e) => e.stopPropagation()}>
             <Menu aria-label={`More for ${song.title}`} items={menu} align="end" />
@@ -275,7 +363,7 @@ function SongRow({ song, phone }: { song: Song; phone: boolean }) {
     <ContextMenu aria-label={song.title} items={menu}>
       <div
         role="row"
-        className={cn('relative grid h-12 items-center gap-x-3 rounded-md px-2 select-none', cols, hot && 'bg-foreground/[0.055]')}
+        className={cn('relative grid h-12 items-center gap-x-3 rounded-md px-2 select-none', cols[mode], hot && 'bg-foreground/[0.055]')}
         onMouseEnter={() => setHot(true)}
         onMouseLeave={() => setHot(false)}
         onFocus={() => setHot(true)}
@@ -283,44 +371,52 @@ function SongRow({ song, phone }: { song: Song; phone: boolean }) {
         onDoubleClick={play}
       >
         {/* the rule under a row starts at its text, as in the Music app */}
-        <span aria-hidden className={cn('absolute right-2 bottom-0 left-[96px] h-px bg-border', hot && 'opacity-0')} />
+        <span aria-hidden className={cn('absolute right-2 bottom-0 h-px bg-border', album ? 'left-[84px]' : 'left-[96px]', hot && 'opacity-0')} />
         <span role="cell" className="grid place-items-center">
           <StarToggle song={song} hot={hot} />
         </span>
         <span role="cell" className="relative">
-          <button type="button" aria-label={`Play ${song.title}`} onClick={play} className="relative block size-9 overflow-hidden rounded-[5px]">
-            <img src={cover(song)} alt="" className="size-full" />
-            {(hot || now) && (
-              <span className="absolute inset-0 grid place-items-center bg-black/45 text-white">
-                {now && !hot ? <AudioLines className="size-4" aria-hidden /> : <Play className="size-3.5" fill="currentColor" aria-hidden />}
-              </span>
-            )}
-          </button>
-        </span>
-        <span role="cell" className="min-w-0">
-          <span className={cn('block truncate text-[13px]', now && 'text-brand')}>{song.title}</span>
-          <span className="block truncate text-xs text-muted-foreground">{song.album}</span>
-        </span>
-        <span role="cell" className="relative min-w-0">
-          <span className="block truncate text-[13px] text-muted-foreground">{song.artist}</span>
-          {hot && (
-            <span className="row-actions absolute inset-y-0 right-0 flex items-center gap-1 pl-6 [background:linear-gradient(to_right,transparent,color-mix(in_srgb,var(--foreground)_5.5%,var(--background))_1.5rem)]">
-              <Tip label="Play Next">
-                <Button size="sm" icon={<ListStart />} aria-label={`Play ${song.title} next`} onClick={() => app.playNext(song)} />
-              </Tip>
-              <Tip label="Play Later">
-                <Button size="sm" icon={<ListEnd />} aria-label={`Play ${song.title} later`} onClick={() => app.playLater(song)} />
-              </Tip>
-              {app.playlists?.length ? (
-                <Tip label="Add to Playlist">
-                  <span>
-                    <Menu aria-label={`Add ${song.title} to a playlist`} icon={<ListPlus />} items={playlistItems(app, song).slice(1)} align="end" />
-                  </span>
-                </Tip>
-              ) : null}
-            </span>
+          {album ? (
+            <button
+              type="button"
+              aria-label={`Play ${song.title}`}
+              onClick={play}
+              className={cn('grid h-8 w-full place-items-center text-[13px] tabular-nums text-muted-foreground', now && 'text-brand')}
+            >
+              {now && !hot ? <AudioLines className="size-4" aria-hidden /> : hot ? <Play className="size-3.5 text-foreground" fill="currentColor" aria-hidden /> : song.track || ''}
+            </button>
+          ) : (
+            <button type="button" aria-label={`Play ${song.title}`} onClick={play} className="relative block size-9 overflow-hidden rounded-[5px]">
+              {cover}
+              {(hot || now) && (
+                <span className="absolute inset-0 grid place-items-center bg-black/45 text-white">
+                  {now && !hot ? <AudioLines className="size-4" aria-hidden /> : <Play className="size-3.5" fill="currentColor" aria-hidden />}
+                </span>
+              )}
+            </button>
           )}
         </span>
+        <span role="cell" className="relative min-w-0">
+          <span className={cn('block truncate text-[13px]', now && 'text-brand')}>{song.title}</span>
+          {/* an album names a song's artist only where it differs, as on a compilation */}
+          {album ? (
+            from?.artist && from.artist !== song.artist && <span className="block truncate text-xs text-muted-foreground">{song.artist}</span>
+          ) : (
+            <span className="block truncate text-xs text-muted-foreground">{song.album}</span>
+          )}
+          {album && hot && <RowActions song={song} />}
+        </span>
+        {!album && (
+          <span role="cell" className="relative min-w-0">
+            <span className="block truncate text-[13px] text-muted-foreground">{song.artist}</span>
+            {hot && <RowActions song={song} />}
+          </span>
+        )}
+        {mode !== 'search' && (
+          <span role="cell" className="text-right text-[13px] tabular-nums text-muted-foreground">
+            {song.duration ? fmt(song.duration) : ''}
+          </span>
+        )}
         <span role="cell" className="row-actions grid place-items-center">
           {hot ? <Menu aria-label={`More for ${song.title}`} items={menu} align="end" /> : <Ellipsis className="size-4 text-muted-foreground" aria-hidden />}
         </span>
@@ -329,23 +425,44 @@ function SongRow({ song, phone }: { song: Song; phone: boolean }) {
   )
 }
 
-/** A big square cover with its name under it. On hover a Play floats over the art. */
-export function Tile(props: { title: string; sub?: string; src: string; onOpen: () => void; onPlay?: () => void; className?: string }) {
+/**
+ * A big square cover (round for an artist) with its name under it. On hover a Play, and a "…" when there is a
+ * menu, float over the art. `album` takes the cover from the phone; `src` is one already drawn.
+ */
+export function Tile(props: {
+  title: string
+  sub?: string
+  src?: string
+  album?: string
+  round?: boolean
+  onOpen: () => void
+  onPlay?: () => void
+  menu?: MenuEntry[]
+  className?: string
+}) {
   const [hot, setHot] = useState(false)
+  const shape = props.round ? 'rounded-full' : 'rounded-lg'
   return (
     <div onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)} className={cn('min-w-0', props.className)}>
       <div className="relative">
-        <button type="button" onClick={props.onOpen} aria-label={`Open ${props.title}`} className="block w-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2">
-          <img data-glisse-backdrop="" src={props.src} alt="" className="aspect-square w-full rounded-lg object-cover shadow-[0_4px_14px_rgb(0_0_0/0.18)]" />
+        <button type="button" onClick={props.onOpen} aria-label={`Open ${props.title}`} className={cn('block w-full focus-visible:outline-2 focus-visible:outline-offset-2', shape)}>
+          <Cover
+            src={props.src}
+            album={props.album}
+            seed={props.title}
+            backdrop
+            className={cn('aspect-square w-full object-cover shadow-[0_4px_14px_rgb(0_0_0/0.18)]', shape)}
+          />
         </button>
         {hot && props.onPlay && (
           <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-center justify-between *:pointer-events-auto">
             <Button icon={<Play fill="currentColor" />} aria-label={`Play ${props.title}`} onClick={props.onPlay} />
+            {props.menu && <Menu aria-label={`More for ${props.title}`} items={props.menu} />}
           </div>
         )}
       </div>
-      <div className="mt-2 truncate text-[13px] font-medium">{props.title}</div>
-      {props.sub && <div className="truncate text-[13px] text-muted-foreground">{props.sub}</div>}
+      <div className={cn('mt-2 truncate text-[13px] font-medium', props.round && 'text-center')}>{props.title}</div>
+      {props.sub && <div className={cn('truncate text-[13px] text-muted-foreground', props.round && 'text-center')}>{props.sub}</div>}
     </div>
   )
 }

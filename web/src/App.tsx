@@ -23,7 +23,7 @@ import {
   ToolbarTitle,
   type ToolbarEntry,
 } from 'glisse'
-import { Check, ChevronLeft, LayoutGrid, ListFilter, ListMusic, Search, Smartphone, SquareLibrary, SquareStar } from 'lucide-react'
+import { Check, ChevronLeft, LayoutGrid, ListFilter, ListMusic, MicVocal, Search, Smartphone, SquareLibrary, SquareStack, SquareStar } from 'lucide-react'
 import { createRef, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Kbd } from '@/components/ui/kbd'
 import { Toaster } from '@/components/ui/sonner'
@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils'
 import { coverOf, isFavorites, StoreProvider, useApp, useMedia, type Route, type Sort, type Store, type View } from './store'
 import { Capsule, MiniPlayer, mod, NowPlayingPanel, NowPlayingSheet } from './player'
 import { Logo } from './ui'
-import { Page, titles } from './views'
+import { libraryViews, Page, titles } from './views'
 
 const searchRef = createRef<HTMLInputElement>()
 
@@ -67,9 +67,11 @@ function Shell() {
   )
 }
 
+const kindNames = { playlist: 'Playlist', album: 'Album', artist: 'Artist' }
+
 /** Where the toolbar's field finds within the page ("Find in Playlists"), or undefined where it searches the catalog. */
 function findScope(r: Route) {
-  return r.playlist ? undefined : titles[r.view]?.replace('All ', '')
+  return r.detail ? kindNames[r.detail.kind] : titles[r.view]?.replace('All ', '')
 }
 
 function useKeyboard() {
@@ -113,7 +115,7 @@ function SearchBox({ className }: { className?: string }) {
       value={app.query}
       onValueChange={(v) => {
         app.setQuery(v)
-        if (app.route.view !== 'search' || app.route.playlist) app.go({ view: 'search' })
+        if (app.route.view !== 'search' || app.route.detail) app.go({ view: 'search' })
       }}
       trailing={<Kbd>{mod}F</Kbd>}
       className={className}
@@ -141,7 +143,7 @@ function SortMenu({ app }: { app: Store }) {
 }
 
 function selectedKey(r: Route) {
-  return r.playlist ? `playlist:${r.playlist}` : r.view
+  return r.detail?.kind === 'playlist' ? `playlist:${r.detail.id}` : r.view
 }
 
 function Item({ value, icon, label, badge }: { value: string; icon: ReactNode; label: string; badge?: ReactNode }) {
@@ -176,19 +178,19 @@ function DeviceStatus() {
   )
 }
 
-// Home and the Library lists (Recently Added, Artists, Albums, Songs) wait for the phone to send that data (#7, #8),
-// so the sidebar has only what works today: search, playlists and the iPhone.
+// Home and the Library's Recently Added and Songs wait for the phone to send that data (#7, #8), so the sidebar has
+// only what works today: search, artists, albums, playlists and the iPhone.
 function DesktopShell() {
   const app = useApp()
-  const title = !app.route.playlist && titles[app.route.view]
+  const title = !app.route.detail && titles[app.route.view]
   const items: ToolbarEntry[] = []
-  if (app.route.playlist) items.push([{ label: 'Back', icon: <ChevronLeft />, onSelect: app.back }])
+  if (app.route.detail) items.push([{ label: 'Back', icon: <ChevronLeft />, onSelect: app.back }])
   if (title) items.push(<ToolbarTitle title={title} />)
   items.push('spacer')
   if (title) items.push(<SortMenu app={app} />)
   items.push(<SearchBox className="w-[250px]" />)
 
-  const go = (v: string) => (v.startsWith('playlist:') ? app.go({ view: 'playlists', playlist: v.slice(9) }) : app.go({ view: v as View }))
+  const go = (v: string) => (v.startsWith('playlist:') ? app.open({ kind: 'playlist', id: v.slice(9) }) : app.go({ view: v as View }))
 
   return (
     <SidebarProvider breakpoint={601} shortcut={false} style={flat}>
@@ -204,6 +206,15 @@ function DesktopShell() {
             <SidebarGroupContent>
               <SidebarMenu>
                 <Item value="search" icon={<Search />} label="Search" />
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+          <SidebarGroup collapsible defaultOpen>
+            <SidebarGroupLabel>Library</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <Item value="artists" icon={<MicVocal />} label="Artists" />
+                <Item value="albums" icon={<SquareStack />} label="Albums" />
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -263,7 +274,7 @@ function DesktopShell() {
 }
 
 const tabs = [
-  { value: 'playlists', label: 'Playlists', icon: <SquareLibrary /> },
+  { value: 'library', label: 'Library', icon: <SquareLibrary /> },
   { value: 'queue', label: 'Queue', icon: <ListMusic /> },
   { value: 'search', label: 'Search', icon: <Search /> },
 ]
@@ -273,9 +284,12 @@ function PhoneShell() {
   // The sheet belongs to the page it opened over: anything in it that opens a page closes it.
   const [sheetOver, setSheetOver] = useState<Route | null>(null)
   const v = app.route.view
+  // the Library tab reopens the list it showed last
+  const [shelf, setShelf] = useState<View>('playlists')
+  if (libraryViews.includes(v) && v !== shelf) setShelf(v)
   const items: ToolbarEntry[] = []
-  if (app.route.playlist) items.push([{ label: 'Back', icon: <ChevronLeft />, onSelect: app.back }])
-  items.push(v === 'search' && !app.route.playlist ? <SearchBox className="min-w-0 flex-1" /> : 'spacer')
+  if (app.route.detail) items.push([{ label: 'Back', icon: <ChevronLeft />, onSelect: app.back }])
+  items.push(v === 'search' && !app.route.detail ? <SearchBox className="min-w-0 flex-1" /> : 'spacer')
   items.push([{ label: 'iPhone', icon: <Smartphone />, pressed: v === 'device', onSelect: () => app.go({ view: 'device' }) }])
 
   return (
@@ -288,7 +302,12 @@ function PhoneShell() {
       </ScrollArea>
       <MiniPlayer onOpen={() => setSheetOver(app.route)} />
       <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center">
-        <TabBar aria-label="Sections" items={tabs} value={v === 'device' ? '' : v} onValueChange={(t) => app.go({ view: t as View })} />
+        <TabBar
+          aria-label="Sections"
+          items={tabs}
+          value={libraryViews.includes(v) ? 'library' : v === 'device' ? '' : v}
+          onValueChange={(t) => app.go({ view: t === 'library' ? shelf : (t as View) })}
+        />
       </div>
       <NowPlayingSheet open={sheetOver === app.route} onOpenChange={(o) => setSheetOver(o ? app.route : null)} />
     </div>
