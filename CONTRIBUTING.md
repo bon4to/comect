@@ -55,6 +55,16 @@ Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`
 
 Keep a pull request to one change, link the issue it closes, and say how you tested it. Add or update a test when you change server logic.
 
+## Releases
+
+Every merge of `develop` into `main` is a release. Nobody tags by hand.
+
+1. Open a pull request from `develop` into `main` titled `chore: release`.
+2. Merge it with a merge commit, the only method `main` allows.
+3. The Release workflow takes over: it computes the version from the commits since the last tag, tags `vX.Y.Z`, writes the release notes, attaches the server binaries, and pushes the image to `ghcr.io/bon4to/comect`.
+
+Versions follow [Semantic Versioning](https://semver.org): `fix` bumps the patch, `feat` the minor. While the version is 0.x a breaking change also bumps the minor. Release notes are built from commit messages (`cliff.toml`), so a clear PR title is the changelog entry.
+
 ## Scope
 
 Comect is small on purpose: the server depends on the Go standard library plus one WebSocket package, and the web remote has no framework or build step. A new dependency needs a reason in the pull request.
