@@ -116,7 +116,7 @@ function SearchSkeleton({ label = 'Searching' }: { label?: string }) {
 /** How many tiles a Browse shelf shows before its See All. */
 const shelfMax = 12
 
-/** Search before a query. The Music app offers categories to browse there; Comect offers the iPhone's library. */
+/** Search before a query. The Music app offers categories to browse there; Comekt offers the iPhone's library. */
 function Browse() {
   const app = useApp()
   useRequest(!app.albums, 'albums')
@@ -359,8 +359,8 @@ function PlayButtons({ name, onPlay, onShuffle, download }: { name: string; onPl
       >
         Play
       </Button>
-      {/* Comect can't download songs to the iPhone, so the Music app's Download shows disabled. */}
-      {download && <Button size="lg" icon={<ArrowDown />} tint="var(--brand-text)" aria-label="Download (not available in Comect)" disabled />}
+      {/* Comekt can't download songs to the iPhone, so the Music app's Download shows disabled. */}
+      {download && <Button size="lg" icon={<ArrowDown />} tint="var(--brand-text)" aria-label="Download (not available in Comekt)" disabled />}
     </div>
   )
 }
@@ -602,7 +602,7 @@ function CatalogDetail({ c }: { c: Collection }) {
     page === undefined ? (
       <SkeletonRows />
     ) : page === null ? (
-      <Empty icon={<CircleAlert />}>Comect couldn’t load this from the catalog.</Empty>
+      <Empty icon={<CircleAlert />}>Comekt couldn’t load this from the catalog.</Empty>
     ) : list.length ? (
       <SongTable songs={list.slice(0, cap)} from={{ name, artist: page.artist }} album={c.kind === 'album'} />
     ) : app.find ? (
@@ -673,7 +673,7 @@ function QueueView() {
       )}
 
       <h2 className="mt-8 mb-2 text-[13px] font-semibold text-muted-foreground">
-        Up Next <span className="font-normal">(from Comect)</span>
+        Up Next <span className="font-normal">(from Comekt)</span>
       </h2>
       {app.queue.length ? (
         <ol>
@@ -688,7 +688,7 @@ function QueueView() {
           ))}
         </ol>
       ) : (
-        <Empty icon={<ListEnd />}>Nothing queued from Comect yet. Use Play Next or Play Later on a song.</Empty>
+        <Empty icon={<ListEnd />}>Nothing queued from Comekt yet. Use Play Next or Play Later on a song.</Empty>
       )}
       <p className="mt-4 px-2 text-xs text-muted-foreground">
         Songs queued in the Music app itself aren’t shown: iOS doesn’t share its Up Next list. Play Later adds after what the Music app already has queued.
@@ -730,7 +730,7 @@ function Pairing() {
       )}
       <div className="min-w-0 flex-1 text-[13px]">
         <p>
-          On the iPhone, open Comect and tap <strong>Scan QR Code</strong>.
+          On the iPhone, open Comekt and tap <strong>Scan QR Code</strong>.
         </p>
         <p className="mt-1 text-muted-foreground">To pair another browser, open this link in it.</p>
         <div className="mt-3 flex items-center gap-2">
@@ -772,7 +772,7 @@ function PhoneMock() {
             <span className="relative w-full truncate text-[9px] text-white/60">{c.artist}</span>
           </>
         ) : (
-          <span className="m-auto px-1 text-center text-[9px] text-white/45">{app.link === 'offline' ? 'Comect is closed' : app.offline ? 'Connecting…' : 'Not Playing'}</span>
+          <span className="m-auto px-1 text-center text-[9px] text-white/45">{app.link === 'offline' ? 'Comekt is closed' : app.offline ? 'Connecting…' : 'Not Playing'}</span>
         )}
         <span className="absolute top-2 left-1/2 h-[9px] w-9 -translate-x-1/2 rounded-full bg-black" />
       </div>
@@ -790,7 +790,7 @@ function DeviceView() {
       : app.down === 'server'
         ? 'Can’t reach the server'
         : app.down === 'phone'
-          ? 'Open Comect on the iPhone to reconnect'
+          ? 'Open Comekt on the iPhone to reconnect'
           : app.offline
             ? 'Connecting…'
             : !c
@@ -808,7 +808,7 @@ function DeviceView() {
       </header>
       <section className="rounded-xl bg-foreground/[0.045]">
         <div className={row}>
-          <span>Comect on iPhone</span>
+          <span>Comekt on iPhone</span>
           <span className="text-muted-foreground">
             {app.down === 'phone' ? 'Closed or asleep' : app.server === 'closed' ? 'Unknown' : app.offline ? 'Connecting…' : 'Running in the background'}
           </span>

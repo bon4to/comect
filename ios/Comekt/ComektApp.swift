@@ -3,7 +3,7 @@ import SwiftUI
 import VisionKit
 
 @main
-struct ConnectApp: App {
+struct ComektApp: App {
     @StateObject private var bridge = Bridge()
 
     var body: some Scene {
@@ -49,7 +49,7 @@ struct ContentView: View {
                     Text("Keep this app open in the background. It plays silent audio so iOS doesn't suspend it.")
                 }
             }
-            .navigationTitle("Comect")
+            .navigationTitle("Comekt")
             .sheet(isPresented: $scanning) {
                 QRScanner { link in
                     scanning = false
@@ -80,7 +80,7 @@ struct ContentView: View {
 
     private func pair(_ link: String) {
         guard let pairing = parsePairingLink(link) else {
-            bridge.status = "That QR code is not a Comect pairing code"
+            bridge.status = "That QR code is not a Comekt pairing code"
             return
         }
         serverURL = pairing.server

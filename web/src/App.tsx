@@ -192,7 +192,7 @@ function DesktopShell() {
 
   return (
     <SidebarProvider breakpoint={601} shortcut={false} style={flat}>
-      <Sidebar aria-label="Comect" collapsible="none" value={selectedKey(app.route)} onValueChange={go}>
+      <Sidebar aria-label="Comekt" collapsible="none" value={selectedKey(app.route)} onValueChange={go}>
         <SidebarHeader>
           <div className="px-2 pt-2.5 pb-1">
             <Lockup className="h-6 w-auto" />
@@ -355,7 +355,7 @@ function TokenModal() {
     <Modal
       open={app.tokenOpen}
       onOpenChange={app.setTokenOpen}
-      title="Connect to Comect"
+      title="Connect to Comekt"
       footer={
         <>
           <Modal.Close>Cancel</Modal.Close>

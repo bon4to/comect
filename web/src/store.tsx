@@ -98,10 +98,10 @@ export const sized = (url: string, px: number) => url.replace(/\/\d+x\d+bb\./, `
 function savedToken() {
   const paired = new URLSearchParams(location.hash.slice(1)).get('token')
   if (paired) {
-    localStorage.setItem('connectToken', paired)
+    localStorage.setItem('comektToken', paired)
     history.replaceState(null, '', location.pathname + location.search)
   }
-  return localStorage.getItem('connectToken') ?? ''
+  return localStorage.getItem('comektToken') ?? ''
 }
 
 const headers = (token: string) => ({ Authorization: `Bearer ${token}` })
@@ -227,7 +227,7 @@ function useStore() {
   const [pages, setPages] = useState(new Map<string, Songs>())
   const [favoritePending, setFavoritePending] = useState<boolean | null>(null)
   const [queue, setQueue] = useState<Song[]>([])
-  /** What the Music app plays from, when Comect started it: Go to Playlist and the panel's title. */
+  /** What the Music app plays from, when Comekt started it: Go to Playlist and the panel's title. */
   const [context, setContext] = useState<(Collection & { name: string }) | null>(null)
   const [route, setRoute] = useState<Route>(() => routeOf(location.hash))
   const [history, setHistory] = useState<Route[]>([])
@@ -258,7 +258,7 @@ function useStore() {
         setNow(s)
         setStateAt(Date.now())
         setFavoritePending((p) => (s.favorite === p ? null : p))
-        // Comect's songs leave Up Next as they start; one found further down means the ones before it played.
+        // Comekt's songs leave Up Next as they start; one found further down means the ones before it played.
         setQueue((q) => {
           const i = q.findIndex((x) => same(x, s))
           return i < 0 ? q : q.slice(i + 1)
@@ -363,7 +363,7 @@ function useStore() {
     if (offline)
       toast.error(down === 'phone' ? 'iPhone offline' : down === 'server' ? 'Server unreachable' : 'Not connected', {
         description:
-          down === 'phone' ? 'Open Comect on your iPhone, then try again.' : down === 'server' ? 'Comect is retrying the connection.' : 'Enter the server’s token first.',
+          down === 'phone' ? 'Open Comekt on your iPhone, then try again.' : down === 'server' ? 'Comekt is retrying the connection.' : 'Enter the server’s token first.',
       })
     return !offline
   }
@@ -398,7 +398,7 @@ function useStore() {
     setTokenOpen,
     tokenRejected,
     connect: (t: string) => {
-      localStorage.setItem('connectToken', t)
+      localStorage.setItem('comektToken', t)
       setTokenRejected(false)
       setTokenOpen(false)
       setToken(t)
@@ -468,7 +468,7 @@ function useStore() {
       favoriteTimer = setTimeout(() => setFavoritePending(null), 5000)
       if (value) toast('Added to Favorites', { duration: 2500 })
     },
-    // Playing something new replaces the Music app's queue, Comect's songs in it included.
+    // Playing something new replaces the Music app's queue, Comekt's songs in it included.
     play: (song: Song) => {
       if (!live()) return
       send('playNow', { id: song.id })
