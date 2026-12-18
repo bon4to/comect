@@ -10,6 +10,7 @@
 		176CDDB0C57ED3A5E4B7ECF4 /* QRScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C86EE781CDC0D3A3E977DC14 /* QRScanner.swift */; };
 		43B8CC12D4532471526C886B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 677D6A279DDF1F5597C86869 /* Assets.xcassets */; };
 		8E30DFB34B749421E79F5C8F /* ConnectApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66BF082FA25539851FA057B /* ConnectApp.swift */; };
+		92920DB96289388FEA6306A4 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0789B9BA2E92482020159EE /* Library.swift */; };
 		97782ABB190301125FE0A7F4 /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 274DB57DCB600AA6018296BB /* Bridge.swift */; };
 		D0315E8E8CF298C4441A883A /* Favorites.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01FDC566D1DF3736549375F /* Favorites.swift */; };
 /* End PBXBuildFile section */
@@ -18,6 +19,7 @@
 		274DB57DCB600AA6018296BB /* Bridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bridge.swift; sourceTree = "<group>"; };
 		677D6A279DDF1F5597C86869 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6C974549391B2CE1125AA94E /* Connect.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Connect.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A0789B9BA2E92482020159EE /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		AF8A9269A43BD2975D7D4708 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C86EE781CDC0D3A3E977DC14 /* QRScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScanner.swift; sourceTree = "<group>"; };
 		E01FDC566D1DF3736549375F /* Favorites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Favorites.swift; sourceTree = "<group>"; };
@@ -49,6 +51,7 @@
 				E66BF082FA25539851FA057B /* ConnectApp.swift */,
 				E01FDC566D1DF3736549375F /* Favorites.swift */,
 				AF8A9269A43BD2975D7D4708 /* Info.plist */,
+				A0789B9BA2E92482020159EE /* Library.swift */,
 				C86EE781CDC0D3A3E977DC14 /* QRScanner.swift */,
 			);
 			path = Connect;
@@ -128,6 +131,7 @@
 				97782ABB190301125FE0A7F4 /* Bridge.swift in Sources */,
 				8E30DFB34B749421E79F5C8F /* ConnectApp.swift in Sources */,
 				D0315E8E8CF298C4441A883A /* Favorites.swift in Sources */,
+				92920DB96289388FEA6306A4 /* Library.swift in Sources */,
 				176CDDB0C57ED3A5E4B7ECF4 /* QRScanner.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
