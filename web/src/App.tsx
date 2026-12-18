@@ -30,7 +30,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { coverOf, isFavorites, StoreProvider, useApp, useMedia, type Route, type Sort, type Store, type View } from './store'
 import { Capsule, MiniPlayer, mod, NowPlayingPanel, NowPlayingSheet } from './player'
-import { Logo } from './ui'
+import { Lockup, Logo } from './ui'
 import { libraryViews, Page, titles } from './views'
 
 const searchRef = createRef<HTMLInputElement>()
@@ -194,9 +194,8 @@ function DesktopShell() {
     <SidebarProvider breakpoint={601} shortcut={false} style={flat}>
       <Sidebar aria-label="Comect" collapsible="none" value={selectedKey(app.route)} onValueChange={go}>
         <SidebarHeader>
-          <div className="flex items-center gap-2 px-2 pt-2.5 pb-1">
-            <Logo className="size-9" />
-            <span className="font-wordmark text-[22px] leading-none">comect</span>
+          <div className="px-2 pt-2.5 pb-1">
+            <Lockup className="h-8 w-auto" />
           </div>
         </SidebarHeader>
         <SidebarContent>
