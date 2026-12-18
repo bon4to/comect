@@ -1,13 +1,16 @@
 import { Button, SegmentedControl, type MenuEntry } from 'glisse'
-import { ArrowDown, Copy, KeyRound, Play, Shuffle, Smartphone, Star } from 'lucide-react'
+import { ArrowDown, CircleAlert, ListEnd, ListMusic, MicVocal, Play, Search, SearchX, Shuffle, SquareStack, Star } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { playlistArt } from './lib/art'
 import { complete } from './lib/paged'
-import { coverOf, isFavorites, request, useApp, useMedia, type Collection, type Song, type Store, type View } from './store'
-import { Cover, Empty, grid, OfflineBanner, PageTitle, SkeletonGrid, SkeletonRows, SongTable, Tile, Tip, useGrow } from './ui'
+import { image } from './lib/image'
+import { rank, type Kind } from './lib/rank'
+import { coverOf, isFavorites, minSearch, request, sized, useApp, useLookup, useMedia, type Collection, type Song, type Store, type View } from './store'
+import { Cover, Empty, grid, Note, OfflineBanner, PageTitle, SkeletonGrid, SkeletonRows, SongCover, SongTable, Tile, Tip, useGrow } from './ui'
 
 /** What the toolbar calls each page, and what its find field searches. */
 export const titles: Partial<Record<View, string>> = {
@@ -33,7 +36,13 @@ export function Page() {
   return (
     <>
       <OfflineBanner />
-      {d ? <Detail c={d} key={`${d.kind}:${d.id}`} /> : views[app.route.view]}
+      {!d ? (
+        views[app.route.view]
+      ) : app.route.view === 'search' ? (
+        <CatalogDetail c={d} key={`${d.kind}:${d.id}`} />
+      ) : (
+        <Detail c={d} key={`${d.kind}:${d.id}`} />
+      )}
     </>
   )
 }
@@ -58,20 +67,142 @@ const minutes = (songs: Song[]) => Math.round(songs.reduce((t, s) => t + (s.dura
 
 // ---------------------------------------------------------------- Search
 
+/** A titled row of tiles that scrolls sideways, as the Music app's search shows artists and albums. */
+function Shelf({ title, onMore, children }: { title: string; onMore?: () => void; children: ReactNode }) {
+  return (
+    <section className="mb-9">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 className="text-[17px] font-bold">{title}</h2>
+        {onMore && (
+          <button type="button" onClick={onMore} className="text-[13px] font-medium text-brand hover:underline">
+            See All
+          </button>
+        )}
+      </div>
+      {/* no "…" menu on these tiles: Glisse menus open inside their row and would be cut off */}
+      <div className="no-scrollbar -mx-8 flex snap-x gap-5 overflow-x-auto scroll-px-8 px-8 pb-2 max-[600px]:-mx-4 max-[600px]:gap-3 max-[600px]:scroll-px-4 max-[600px]:px-4">
+        {children}
+      </div>
+    </section>
+  )
+}
+
+const shelfTile = 'w-[176px] shrink-0 snap-start max-[600px]:w-[140px]'
+
+/** A search's shape while it waits out the debounce and the catalog: an Artists and an Albums shelf over songs. */
+function SearchSkeleton({ label = 'Searching' }: { label?: string }) {
+  return (
+    <div aria-busy="true" aria-label={label}>
+      {[true, false].map((round) => (
+        <section key={String(round)} className="mb-9">
+          <Skeleton className="mb-3 h-4 w-20" />
+          <div className="-mx-8 flex gap-5 overflow-hidden px-8 pb-2 max-[600px]:-mx-4 max-[600px]:gap-3 max-[600px]:px-4">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className={cn(shelfTile, 'flex flex-col', round && 'items-center')}>
+                <Skeleton className={cn('aspect-square w-full', round ? 'rounded-full' : 'rounded-lg')} />
+                <Skeleton className="mt-2.5 h-3 w-3/4" />
+                <Skeleton className="mt-1.5 h-2.5 w-1/2" />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+      <Skeleton className="mb-3 h-4 w-16" />
+      <SkeletonRows n={6} />
+    </div>
+  )
+}
+
+/** How many tiles a Browse shelf shows before its See All. */
+const shelfMax = 12
+
+/** Search before a query. The Music app offers categories to browse there; Comect offers the iPhone's library. */
+function Browse() {
+  const app = useApp()
+  useRequest(!app.albums, 'albums')
+  useRequest(!app.artists, 'artists')
+  const lists = app.playlists ?? []
+  const albums = app.albums?.items ?? []
+  const artists = app.artists?.items ?? []
+  if (!lists.length && !albums.length && !artists.length)
+    return app.link === 'offline' ? (
+      <Empty icon={<Search />}>Search the catalog for artists, albums and songs. Your library shows here once the iPhone connects.</Empty>
+    ) : (
+      <SearchSkeleton label="Loading your library" />
+    )
+  return (
+    <div>
+      {lists.length > 0 && (
+        <Shelf title="Playlists" onMore={() => app.go({ view: 'playlists' })}>
+          {lists.slice(0, shelfMax).map((p) => {
+            const c: Collection = { kind: 'playlist', id: p.id }
+            return <Tile key={p.id} className={shelfTile} title={p.name} src={coverOf(p)} onOpen={() => app.open(c)} onPlay={() => app.playCollection(c, p.name)} />
+          })}
+        </Shelf>
+      )}
+      {albums.length > 0 && (
+        <Shelf title="Albums" onMore={() => app.go({ view: 'albums' })}>
+          {albums.slice(0, shelfMax).map((a) => {
+            const c: Collection = { kind: 'album', id: a.id }
+            return (
+              <Tile key={a.id} className={shelfTile} title={a.title} sub={a.artist} album={a.id} onOpen={() => app.open(c)} onPlay={() => app.playCollection(c, a.title)} />
+            )
+          })}
+        </Shelf>
+      )}
+      {artists.length > 0 && (
+        <Shelf title="Artists" onMore={() => app.go({ view: 'artists' })}>
+          {artists.slice(0, shelfMax).map((a) => (
+            <Tile key={a.id} round className={shelfTile} title={a.name} sub={a.genre} album={a.album} onOpen={() => app.open({ kind: 'artist', id: a.id })} />
+          ))}
+        </Shelf>
+      )}
+    </div>
+  )
+}
+
 function SearchView() {
   const app = useApp()
   const q = app.query.trim()
+  const { found } = app
+  // ranked against the query the results answer: a newer one's still on its way
+  const r = rank(found.q, found)
+  const sections: Record<Kind, ReactNode> = {
+    artists: (
+      <Shelf key="artists" title="Artists">
+        {r.artists.map((a) => (
+          <Tile key={a.id} round className={shelfTile} title={a.name} sub={a.genre} src={a.artwork} onOpen={() => app.open({ kind: 'artist', id: a.id }, true)} />
+        ))}
+      </Shelf>
+    ),
+    albums: (
+      <Shelf key="albums" title="Albums">
+        {r.albums.map((a) => (
+          <Tile key={a.id} className={shelfTile} title={a.title} sub={a.artist} src={a.artwork} onOpen={() => app.open({ kind: 'album', id: a.id }, true)} />
+        ))}
+      </Shelf>
+    ),
+    songs: (
+      <section key="songs" className="mb-9">
+        <h2 className="mb-1 text-[17px] font-bold">Songs</h2>
+        <SongTable songs={r.songs} />
+      </section>
+    ),
+  }
   return (
     <>
-      <PageTitle title="Search" sub={q ? `Results for “${q}” in the catalog` : undefined} />
-      {!q ? (
-        <Empty>Search the catalog for songs to play on your iPhone.</Empty>
+      <PageTitle
+        title="Search"
+        sub={q.length < minSearch ? undefined : app.searching ? `Searching the catalog for “${q}”…` : `Results for “${found.q}” in the catalog`}
+      />
+      {q.length < minSearch ? (
+        <Browse />
       ) : app.searching ? (
-        <SkeletonRows />
-      ) : app.results.length ? (
-        <SongTable songs={app.results} />
+        <SearchSkeleton />
+      ) : r.order.length ? (
+        <div>{r.order.map((k) => sections[k])}</div>
       ) : (
-        <Empty>Nothing in the catalog matches “{q}”.</Empty>
+        <Empty icon={<SearchX />}>Nothing in the catalog matches “{found.q}”.</Empty>
       )}
     </>
   )
@@ -119,7 +250,7 @@ function AlbumGrid() {
     <>
       <LibraryHead />
       {!app.albums ? (
-        app.link === 'offline' ? <Empty>Your albums show here once the iPhone connects.</Empty> : <SkeletonGrid />
+        app.link === 'offline' ? <Empty icon={<SquareStack />}>Your albums show here once the iPhone connects.</Empty> : <SkeletonGrid />
       ) : list.length ? (
         <Grid items={list}>
           {(a) => {
@@ -138,9 +269,9 @@ function AlbumGrid() {
           }}
         </Grid>
       ) : app.find ? (
-        <Empty>No albums match “{app.find}”.</Empty>
+        <Empty icon={<SearchX />}>No albums match “{app.find}”.</Empty>
       ) : complete(app.albums) ? (
-        <Empty>No albums on your iPhone.</Empty>
+        <Empty icon={<SquareStack />}>No albums on your iPhone.</Empty>
       ) : (
         <SkeletonGrid />
       )}
@@ -157,15 +288,15 @@ function ArtistGrid() {
     <>
       <LibraryHead />
       {!app.artists ? (
-        app.link === 'offline' ? <Empty>Your artists show here once the iPhone connects.</Empty> : <SkeletonGrid />
+        app.link === 'offline' ? <Empty icon={<MicVocal />}>Your artists show here once the iPhone connects.</Empty> : <SkeletonGrid />
       ) : list.length ? (
         <Grid items={list}>
           {(a) => <Tile key={a.id} round title={a.name} sub={a.genre} album={a.album} onOpen={() => app.open({ kind: 'artist', id: a.id })} />}
         </Grid>
       ) : app.find ? (
-        <Empty>No artists match “{app.find}”.</Empty>
+        <Empty icon={<SearchX />}>No artists match “{app.find}”.</Empty>
       ) : complete(app.artists) ? (
-        <Empty>No artists on your iPhone.</Empty>
+        <Empty icon={<MicVocal />}>No artists on your iPhone.</Empty>
       ) : (
         <SkeletonGrid />
       )}
@@ -181,7 +312,7 @@ function PlaylistGrid() {
     <>
       <LibraryHead />
       {!app.playlists ? (
-        app.link === 'offline' ? <Empty>Your playlists show here once the iPhone connects.</Empty> : <SkeletonGrid />
+        app.link === 'offline' ? <Empty icon={<ListMusic />}>Your playlists show here once the iPhone connects.</Empty> : <SkeletonGrid />
       ) : list.length ? (
         <div className={grid}>
           {list.map((p) => {
@@ -199,9 +330,9 @@ function PlaylistGrid() {
           })}
         </div>
       ) : app.find ? (
-        <Empty>No playlists match “{app.find}”.</Empty>
+        <Empty icon={<SearchX />}>No playlists match “{app.find}”.</Empty>
       ) : (
-        <Empty>No playlists on your iPhone.</Empty>
+        <Empty icon={<ListMusic />}>No playlists on your iPhone.</Empty>
       )}
     </>
   )
@@ -210,20 +341,21 @@ function PlaylistGrid() {
 // ---------------------------------------------------------------- Playlist, album, artist
 
 /** Shuffle and Play, as the Music app puts them under a title; its Download shows disabled where it has one. */
-function PlayButtons({ c, name, download }: { c: Collection; name: string; download?: boolean }) {
-  const app = useApp()
+function PlayButtons({ name, onPlay, onShuffle, download }: { name: string; onPlay: () => void; onShuffle?: () => void; download?: boolean }) {
   const phone = useMedia('(max-width: 600px)')
   return (
     <div className="flex items-center gap-3">
-      <Tip label="Shuffle">
-        <Button size="lg" icon={<Shuffle />} tint="var(--brand-text)" aria-label={`Shuffle ${name}`} onClick={() => app.playCollection(c, name, { shuffle: true })} />
-      </Tip>
+      {onShuffle && (
+        <Tip label="Shuffle">
+          <Button size="lg" icon={<Shuffle />} tint="var(--brand-text)" aria-label={`Shuffle ${name}`} onClick={onShuffle} />
+        </Tip>
+      )}
       <Button
         size="lg"
         icon={<Play fill="currentColor" />}
         tint="var(--brand-text)"
         className={cn('font-semibold', phone ? 'min-w-[140px]' : 'min-w-[168px]')}
-        onClick={() => app.playCollection(c, name)}
+        onClick={onPlay}
       >
         Play
       </Button>
@@ -232,6 +364,61 @@ function PlayButtons({ c, name, download }: { c: Collection; name: string; downl
     </div>
   )
 }
+
+/** A library collection's Play and Shuffle. */
+const collectionButtons = (app: Store, c: Collection, name: string, download?: boolean) => (
+  <PlayButtons
+    name={name}
+    onPlay={() => app.playCollection(c, name)}
+    onShuffle={() => app.playCollection(c, name, { shuffle: true })}
+    download={download}
+  />
+)
+
+/** An album or playlist page's head: the cover, the name, the artist (a link when it has a page), a meta line and the buttons. */
+function Head(props: { cover: ReactNode; name: string; star?: boolean; artist?: string; onArtist?: () => void; meta?: ReactNode; buttons: ReactNode }) {
+  return (
+    <header className="flex items-stretch gap-8 pt-2 pb-8 max-[600px]:flex-col max-[600px]:items-center max-[600px]:gap-5 max-[600px]:text-center">
+      {props.cover}
+      <div className="flex min-w-0 flex-1 flex-col max-[600px]:items-center">
+        <div className="flex flex-1 flex-col justify-center py-2">
+          {/* no name yet: the page is still loading */}
+          {props.name ? (
+            <h1 className="text-[30px] leading-tight font-bold tracking-tight">
+              {props.name}
+              {props.star && <Star className="ml-2 inline size-6 -translate-y-0.5 text-brand" fill="currentColor" strokeWidth={0} aria-label="Favorites" />}
+            </h1>
+          ) : (
+            <Skeleton className="h-8 w-64 max-w-full" />
+          )}
+          {props.artist &&
+            (props.onArtist ? (
+              <button
+                type="button"
+                className="mt-0.5 self-start text-[22px] font-medium text-brand hover:underline max-[600px]:self-center"
+                onClick={props.onArtist}
+              >
+                {props.artist}
+              </button>
+            ) : (
+              <div className="mt-0.5 text-[22px] font-medium text-brand">{props.artist}</div>
+            ))}
+          {props.meta && <div className="mt-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">{props.meta}</div>}
+        </div>
+        {props.buttons}
+      </div>
+    </header>
+  )
+}
+
+const headArt = 'size-60 shrink-0 rounded-lg shadow-[0_12px_32px_rgb(0_0_0/0.32),0_2px_6px_rgb(0_0_0/0.18)] max-[600px]:size-64'
+
+/** An album's closing line, as the Music app has under the last song. */
+const AlbumFoot = ({ songs }: { songs: Song[] }) => (
+  <p className="mt-6 px-2 text-xs text-muted-foreground">
+    {songs.length} {songs.length === 1 ? 'song' : 'songs'}, {minutes(songs)} minutes
+  </p>
+)
 
 /** A playlist, album or artist page. Its songs come from the phone when it opens. */
 function Detail({ c }: { c: Collection }) {
@@ -248,18 +435,49 @@ function Detail({ c }: { c: Collection }) {
         ? app.albums?.items.find((a) => a.id === c.id)?.title
         : app.artists?.items.find((a) => a.id === c.id)?.name) ||
     ''
-  const body = !page ? (
-    app.link === 'offline' ? <Empty>The songs show here once the iPhone connects.</Empty> : <SkeletonRows />
-  ) : list.length ? (
-    <SongTable songs={list} from={{ ...c, name, artist: page.artist }} album={c.kind === 'album'} />
-  ) : app.find ? (
-    <Empty>No songs match “{app.find}”.</Empty>
-  ) : complete(page) ? (
-    <Empty>No songs here yet.</Empty>
-  ) : (
-    <SkeletonRows />
-  )
-  if (c.kind === 'artist') return <ArtistPage c={c} name={name} songs={songs} body={body} />
+  const body = (cap?: number) =>
+    !page ? (
+      app.link === 'offline' ? <Empty icon={<Note />}>The songs show here once the iPhone connects.</Empty> : <SkeletonRows />
+    ) : list.length ? (
+      <SongTable songs={list.slice(0, cap)} from={{ c, name, artist: page.artist }} album={c.kind === 'album'} />
+    ) : app.find ? (
+      <Empty icon={<SearchX />}>No songs match “{app.find}”.</Empty>
+    ) : complete(page) ? (
+      <Empty icon={<Note />}>No songs here yet.</Empty>
+    ) : (
+      <SkeletonRows />
+    )
+  if (c.kind === 'artist')
+    return (
+      <ArtistPage
+        key={c.id}
+        name={name}
+        songs={songs}
+        // the Artists list names the artist's cover, and a song's album stands in until it loads
+        hero={(copy) =>
+          page === undefined ? (
+            <Skeleton className={heroArt} />
+          ) : (
+            <Cover album={app.artists?.items.find((a) => a.id === c.id)?.album ?? songs[0]?.albumId} seed={name} backdrop={!copy} className={heroArt} />
+          )
+        }
+        buttons={collectionButtons(app, c, name)}
+        body={body}
+        tile={(id, s) => {
+          const album: Collection = { kind: 'album', id }
+          return (
+            <Tile
+              key={id}
+              title={s.album}
+              album={id}
+              onOpen={() => app.open(album)}
+              onPlay={() => app.playCollection(album, s.album)}
+              menu={collectionMenu(app, album, s.album)}
+            />
+          )
+        }}
+      />
+    )
 
   const album = c.kind === 'album' ? app.albums?.items.find((a) => a.id === c.id) : undefined
   const artist = page?.artist ?? album?.artist
@@ -269,82 +487,165 @@ function Detail({ c }: { c: Collection }) {
     c.kind === 'album'
       ? [page?.genre, page?.year].filter(Boolean).join(' · ')
       : page && complete(page) && `${songs.length} ${songs.length === 1 ? 'song' : 'songs'}, ${minutes(songs)} min`
-  const art = 'size-60 shrink-0 rounded-lg shadow-[0_12px_32px_rgb(0_0_0/0.32),0_2px_6px_rgb(0_0_0/0.18)] max-[600px]:size-64'
   return (
     <div>
-      <header className="flex items-stretch gap-8 pt-2 pb-8 max-[600px]:flex-col max-[600px]:items-center max-[600px]:gap-5 max-[600px]:text-center">
-        {c.kind === 'album' ? (
-          <Cover album={c.id} seed={name} backdrop className={art} />
-        ) : (
-          <img data-glisse-backdrop="" src={playlist ? coverOf(playlist) : playlistArt(c.id)} alt="" className={art} />
-        )}
-        <div className="flex min-w-0 flex-1 flex-col max-[600px]:items-center">
-          <div className="flex flex-1 flex-col justify-center py-2">
-            <h1 className="text-[30px] leading-tight font-bold tracking-tight">
-              {name}
-              {playlist && isFavorites(playlist) && (
-                <Star className="ml-2 inline size-6 -translate-y-0.5 text-brand" fill="currentColor" strokeWidth={0} aria-label="Favorites" />
-              )}
-            </h1>
-            {artist &&
-              (artistId ? (
-                <button
-                  type="button"
-                  className="mt-0.5 self-start text-[22px] font-medium text-brand hover:underline max-[600px]:self-center"
-                  onClick={() => app.open({ kind: 'artist', id: artistId })}
-                >
-                  {artist}
-                </button>
-              ) : (
-                <div className="mt-0.5 text-[22px] font-medium text-brand">{artist}</div>
-              ))}
-            {meta && <div className="mt-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">{meta}</div>}
-          </div>
-          <PlayButtons c={c} name={name} download />
-        </div>
-      </header>
-      {body}
-      {c.kind === 'album' && page && complete(page) && songs.length > 0 && (
-        <p className="mt-6 px-2 text-xs text-muted-foreground">
-          {songs.length} {songs.length === 1 ? 'song' : 'songs'}, {minutes(songs)} minutes
-        </p>
-      )}
+      <Head
+        cover={
+          c.kind === 'album' ? (
+            <Cover album={c.id} seed={name} backdrop className={headArt} />
+          ) : (
+            <img data-glisse-backdrop="" src={playlist ? coverOf(playlist) : playlistArt(c.id)} alt="" className={headArt} />
+          )
+        }
+        name={name}
+        star={!!playlist && isFavorites(playlist)}
+        artist={artist}
+        onArtist={artistId ? () => app.open({ kind: 'artist', id: artistId }) : undefined}
+        meta={meta}
+        buttons={collectionButtons(app, c, name, true)}
+      />
+      {body()}
+      {c.kind === 'album' && page && complete(page) && songs.length > 0 && <AlbumFoot songs={songs} />}
     </div>
   )
 }
 
-/** An artist, as the Music app on the Mac shows one: the name, the albums, then the songs. */
-function ArtistPage({ c, name, songs, body }: { c: Collection; name: string; songs: Song[]; body: ReactNode }) {
+/** An artist's picture behind the top of its page. Faces sit high in a portrait, so a wide crop keeps the top. */
+const heroArt = 'size-full object-cover object-[center_25%]'
+
+/** How many songs an artist page lists before "See More", so its albums stay in reach. */
+const artistSongs = 5
+
+/**
+ * An artist, as the Music app shows one: the name, its songs, then its albums. `top` marks songs in catalog order,
+ * which iTunes ranks by popularity; the library's come in the phone's order. `tile` draws an album.
+ */
+function ArtistPage(props: {
+  name: string
+  songs: Song[]
+  top?: boolean
+  /** The artist's picture, behind the name and fading into the page. A `copy` is drawn blurred, for the sides. */
+  hero: (copy?: boolean) => ReactNode
+  buttons: ReactNode
+  body: (cap?: number) => ReactNode
+  tile: (id: string, first: Song) => ReactNode
+}) {
   const app = useApp()
-  // the phone sends an artist's songs; its albums are the albums they are on
-  const albums = [...new Map(songs.filter((s) => s.albumId).map((s) => [s.albumId!, s.album])).entries()].filter(([, title]) => matches(app.find, title))
+  const [all, setAll] = useState(false)
+  // a find lists every match
+  const cap = all || app.find ? undefined : artistSongs
+  // an artist's albums are the albums its songs are on
+  const albums = [...new Map(props.songs.filter((s) => s.albumId).map((s) => [s.albumId!, s])).entries()].filter(([, s]) => matches(app.find, s.album))
+  const n = props.songs.length
+  return (
+    <div className="isolate [--hero:min(68vh,540px)] max-[600px]:[--hero:100vw]">
+      {/* Pinned under the toolbar while the page scrolls over it, so it seems to slide down. The scroll view's top
+          padding is taken back, as sticky counts from inside it; sticky is drawn off the main thread, so the scroll
+          stays smooth. */}
+      <div className="sticky top-[calc(-1*var(--lg-edge-top-size,0px))] -z-10 -mx-8 mt-[calc(-1*var(--lg-edge-top-size,0px)-0.25rem)] -mb-[var(--hero)] h-[var(--hero)] overflow-hidden max-[600px]:-mx-4 max-[600px]:mt-[calc(-1*var(--lg-edge-top-size,0px))]">
+        {/* A wide window shows more of the picture through a narrower frame. Beyond it the picture mirrors itself out
+            to the edges, blurred as one, so the seams don't show; the frame's sides fade into that. */}
+        <div aria-hidden className="absolute inset-0 blur-2xl max-[600px]:hidden">
+          <div className="absolute inset-y-0 left-1/2 w-full max-w-[860px] -translate-x-1/2">
+            {props.hero(true)}
+            <div className="absolute inset-y-0 right-full w-full -scale-x-100">{props.hero(true)}</div>
+            <div className="absolute inset-y-0 left-full w-full -scale-x-100">{props.hero(true)}</div>
+          </div>
+        </div>
+        <div className="relative mx-auto h-full w-full max-w-[860px] mask-x-from-85% mask-x-to-100% max-[600px]:mask-none">{props.hero()}</div>
+      </div>
+      <header className="hero-fade -mx-8 flex min-h-[var(--hero)] flex-col justify-end pt-[calc(var(--lg-edge-top-size,0px)+1.5rem)] pb-2 text-center max-[600px]:-mx-4">
+        <h1 className="px-4 text-[34px] leading-tight font-bold tracking-tight">{props.name}</h1>
+        {n > 0 && (
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
+            {albums.length} {albums.length === 1 ? 'album' : 'albums'}, {n} {n === 1 ? 'song' : 'songs'}
+          </p>
+        )}
+        <div className="mt-4 flex justify-center">{props.buttons}</div>
+      </header>
+      {/* opaque, to hide the pinned picture as it passes under */}
+      <div className="-mx-8 bg-background px-8 pt-8 max-[600px]:-mx-4 max-[600px]:px-4">
+        <section className="mb-10">
+          <h2 className="mb-1 text-[17px] font-bold">{props.top ? 'Top Songs' : 'Songs'}</h2>
+          {props.body(cap)}
+          {cap && n > cap && (
+            <button type="button" onClick={() => setAll(true)} className="mt-2 px-2 text-[13px] font-medium text-brand hover:underline">
+              See More
+            </button>
+          )}
+        </section>
+        {albums.length > 0 && (
+          <section className="mb-10">
+            <h2 className="mb-3 text-[17px] font-bold">Albums</h2>
+            <Grid items={albums}>{([id, first]) => props.tile(id, first)}</Grid>
+          </section>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A catalog album or artist, opened from search. Its songs are store IDs: Play, Play Next and Add to Playlist take
+ * them one at a time, as for any catalog song. The protocol has no command that queues several, so Play plays the
+ * first song.
+ */
+function CatalogDetail({ c }: { c: Collection }) {
+  const app = useApp()
+  const page = useLookup(c.id)
+  const songs = page?.songs ?? []
+  const list = songs.filter((s) => matches(app.find, s.title, s.artist, s.album))
+  // until the lookup answers, the name shown in search results stands in
+  const name = page?.name || (c.kind === 'album' ? app.found.albums.find((a) => a.id === c.id)?.title : app.found.artists.find((a) => a.id === c.id)?.name) || ''
+  const buttons = <PlayButtons name={name} onPlay={() => songs[0] && app.play(songs[0])} download={c.kind === 'album'} />
+  const body = (cap?: number) =>
+    page === undefined ? (
+      <SkeletonRows />
+    ) : page === null ? (
+      <Empty icon={<CircleAlert />}>Comect couldn’t load this from the catalog.</Empty>
+    ) : list.length ? (
+      <SongTable songs={list.slice(0, cap)} from={{ name, artist: page.artist }} album={c.kind === 'album'} />
+    ) : app.find ? (
+      <Empty icon={<SearchX />}>No songs match “{app.find}”.</Empty>
+    ) : (
+      <Empty icon={<Note />}>No songs here.</Empty>
+    )
+  // an artist without a picture of its own shows its top song's cover
+  const art = page?.artwork || image(songs[0]?.artwork && sized(songs[0].artwork, 1000))
+  if (c.kind === 'artist')
+    return (
+      <ArtistPage
+        key={c.id}
+        top
+        name={name}
+        songs={songs}
+        hero={(copy) => (page === undefined ? <Skeleton className={heroArt} /> : <Cover src={art} seed={name || c.id} backdrop={!copy} className={heroArt} />)}
+        buttons={buttons}
+        body={body}
+        tile={(id, s) => <Tile key={id} title={s.album} src={image(s.artwork && sized(s.artwork, 400))} onOpen={() => app.open({ kind: 'album', id }, true)} />}
+      />
+    )
+  const artistId = page?.artistId
   return (
     <div>
-      <PageTitle title={name} sub={songs.length ? `${albums.length} ${albums.length === 1 ? 'album' : 'albums'}, ${songs.length} songs` : undefined}>
-        <PlayButtons c={c} name={name} />
-      </PageTitle>
-      {albums.length > 0 && (
-        <section className="mb-10">
-          <h2 className="mb-3 text-[17px] font-bold">Albums</h2>
-          <Grid items={albums}>
-            {([id, title]) => {
-              const album: Collection = { kind: 'album', id }
-              return (
-                <Tile
-                  key={id}
-                  title={title}
-                  album={id}
-                  onOpen={() => app.open(album)}
-                  onPlay={() => app.playCollection(album, title)}
-                  menu={collectionMenu(app, album, title)}
-                />
-              )
-            }}
-          </Grid>
-        </section>
-      )}
-      <h2 className="mb-1 text-[17px] font-bold">Songs</h2>
-      {body}
+      <Head
+        cover={
+          page === undefined ? (
+            <Skeleton className={headArt} />
+          ) : page?.artwork ? (
+            <img data-glisse-backdrop="" src={page.artwork} alt="" className={headArt} />
+          ) : (
+            <Cover seed={name || c.id} className={headArt} />
+          )
+        }
+        name={name}
+        artist={page?.artist}
+        onArtist={artistId ? () => app.open({ kind: 'artist', id: artistId }, true) : undefined}
+        meta={[page?.genre, page?.year].filter(Boolean).join(' · ')}
+        buttons={buttons}
+      />
+      {body()}
+      {songs.length > 0 && <AlbumFoot songs={songs} />}
     </div>
   )
 }
@@ -378,7 +679,7 @@ function QueueView() {
         <ol>
           {app.queue.map((s, i) => (
             <li key={`${s.id}-${i}`} className="flex h-14 items-center gap-3 border-b border-border px-2">
-              <Cover src={s.artwork} album={s.albumId} seed={s.album || s.title} className="size-9 rounded-[5px]" />
+              <SongCover song={s} className="size-9 rounded-[5px]" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13px]">{s.title}</div>
                 <div className="truncate text-xs text-muted-foreground">{s.artist}</div>
@@ -387,7 +688,7 @@ function QueueView() {
           ))}
         </ol>
       ) : (
-        <Empty>Nothing queued from Comect yet. Use Play Next or Play Later on a song.</Empty>
+        <Empty icon={<ListEnd />}>Nothing queued from Comect yet. Use Play Next or Play Later on a song.</Empty>
       )}
       <p className="mt-4 px-2 text-xs text-muted-foreground">
         Songs queued in the Music app itself aren’t shown: iOS doesn’t share its Up Next list. Play Later adds after what the Music app already has queued.
@@ -421,26 +722,24 @@ function Pairing() {
     return () => ctl.abort()
   }, [app.token])
   return (
-    <section className="flex items-center gap-6 rounded-xl bg-foreground/[0.045] p-5 max-[600px]:flex-col max-[600px]:text-center">
+    <div className="flex items-center gap-5 rounded-xl bg-foreground/[0.045] p-4 max-[600px]:flex-col max-[600px]:text-center">
       {pair ? (
-        <img src={pair.qr} alt="Pairing QR code" className="size-40 shrink-0 rounded-lg bg-white p-2 [image-rendering:pixelated]" />
+        <img src={pair.qr} alt="Pairing QR code" className="size-32 shrink-0 rounded-lg bg-white p-1.5 [image-rendering:pixelated]" />
       ) : (
-        <span className="size-40 shrink-0 rounded-lg bg-foreground/[0.06]" aria-hidden />
+        <Skeleton className="size-32 shrink-0 rounded-lg" />
       )}
       <div className="min-w-0 flex-1 text-[13px]">
-        <h2 className="text-[15px] font-semibold">Pair a device</h2>
-        <p className="mt-1.5 text-muted-foreground">
-          On the iPhone, open Comect, tap <strong className="text-foreground">Scan QR Code</strong> and point it here. To pair another browser, open this
-          link in it.
+        <p>
+          On the iPhone, open Comect and tap <strong>Scan QR Code</strong>.
         </p>
+        <p className="mt-1 text-muted-foreground">To pair another browser, open this link in it.</p>
         <div className="mt-3 flex items-center gap-2">
-          {/* the link holds the token: it shows masked, and Copy takes the real one */}
+          {/* the link holds the token: it shows masked, and Copy Link takes the real one */}
           <code className="min-w-0 flex-1 truncate rounded-lg bg-foreground/[0.06] px-3 py-1.5 text-left text-xs">
             {pair ? pair.link.replace(/token=.*/, 'token=••••••••') : '…'}
           </code>
           <Button
             size="sm"
-            icon={<Copy />}
             disabled={!pair}
             onClick={() =>
               pair &&
@@ -450,61 +749,97 @@ function Pairing() {
               )
             }
           >
-            Copy
+            Copy Link
           </Button>
         </div>
       </div>
-    </section>
+    </div>
   )
 }
 
+/** The iPhone, showing what its Now Playing shows: the cover over a blur of itself, or why there is nothing. */
+function PhoneMock() {
+  const app = useApp()
+  const c = app.offline ? null : app.playing
+  return (
+    <div aria-hidden className="h-[244px] w-[120px] shrink-0 rounded-[27px] bg-[#0b0b0c] p-[5px] shadow-[0_20px_44px_-12px_rgb(0_0_0/0.55)] ring-1 ring-foreground/15">
+      <div className="relative flex size-full flex-col items-center overflow-hidden rounded-[22px] bg-[#161617] px-3 pt-9 text-white">
+        {c ? (
+          <>
+            <img src={app.art} alt="" className="absolute inset-0 size-full scale-150 object-cover opacity-60 blur-2xl" />
+            <img src={app.art} alt="" className="relative aspect-square w-full rounded-md object-cover shadow-[0_6px_16px_rgb(0_0_0/0.4)]" />
+            <span className="relative mt-3 w-full truncate text-[9px] font-semibold">{c.title}</span>
+            <span className="relative w-full truncate text-[9px] text-white/60">{c.artist}</span>
+          </>
+        ) : (
+          <span className="m-auto px-1 text-center text-[9px] text-white/45">{app.link === 'offline' ? 'Comect is closed' : app.offline ? 'Connecting…' : 'Not Playing'}</span>
+        )}
+        <span className="absolute top-2 left-1/2 h-[9px] w-9 -translate-x-1/2 rounded-full bg-black" />
+      </div>
+    </div>
+  )
+}
+
+/** The iPhone's pane, laid out as a device's pane in macOS System Settings: the device, its facts, then pairing. */
 function DeviceView() {
   const app = useApp()
-  const off = app.link === 'offline'
-  const row = 'flex items-center justify-between gap-4 border-b border-border py-2.5 text-[13px] last:border-0'
+  const c = app.playing
+  const status =
+    app.down === 'unpaired'
+      ? 'This browser isn’t paired'
+      : app.down === 'server'
+        ? 'Can’t reach the server'
+        : app.down === 'phone'
+          ? 'Open Comect on the iPhone to reconnect'
+          : app.offline
+            ? 'Connecting…'
+            : !c
+              ? 'The Music app is idle'
+              : c.playing
+                ? 'Playing in the Music app'
+                : 'Paused in the Music app'
+  const row = 'flex min-h-11 items-center justify-between gap-4 border-b border-border px-4 py-2 text-[13px] last:border-0'
   return (
-    <>
-      <PageTitle title="iPhone" />
-      <div className="grid max-w-3xl gap-5">
-        <section className="flex items-start gap-5 rounded-xl bg-foreground/[0.045] p-5">
-          <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-foreground/[0.06]">
-            <Smartphone className="size-7 text-brand" aria-hidden />
+    <div className="mx-auto grid max-w-xl grid-cols-1 gap-7 pt-4">
+      <header className="flex flex-col items-center text-center">
+        <PhoneMock />
+        <h1 className="mt-5 text-[22px] font-bold tracking-tight">iPhone</h1>
+        <p className={cn('mt-0.5 text-[13px]', app.link === 'offline' ? 'text-brand' : 'text-muted-foreground')}>{status}</p>
+      </header>
+      <section className="rounded-xl bg-foreground/[0.045]">
+        <div className={row}>
+          <span>Comect on iPhone</span>
+          <span className="text-muted-foreground">
+            {app.down === 'phone' ? 'Closed or asleep' : app.server === 'closed' ? 'Unknown' : app.offline ? 'Connecting…' : 'Running in the background'}
           </span>
-          <div className="min-w-0 flex-1">
-            <div className={cn('flex items-center gap-2 text-[15px] font-semibold', off && 'text-brand')}>
-              <span className={cn('size-2 rounded-full', off ? 'ring-2 ring-brand ring-inset' : 'bg-foreground/70')} aria-hidden />
-              {off ? 'Offline' : app.link === 'connected' ? 'Connected' : 'Connecting…'}
-            </div>
-            <div className="mt-3">
-              <div className={row}>
-                <span className="text-muted-foreground">Player</span>
-                <span>{off ? 'Unreachable' : !app.playing ? 'Nothing playing' : app.playing.playing ? 'Playing in the Music app' : 'Paused in the Music app'}</span>
-              </div>
-              <div className={row}>
-                <span className="text-muted-foreground">Comect on iPhone</span>
-                <span>{app.server === 'closed' ? 'Unknown' : off ? 'Closed or asleep' : 'Running in the background'}</span>
-              </div>
-              <div className={row}>
-                <span className="text-muted-foreground">Server</span>
-                <span className="font-mono text-xs">{location.host}</span>
-              </div>
-            </div>
-            <div className="mt-3 flex gap-2">
-              {app.server === 'closed' && (
-                <Button size="sm" onClick={app.retry}>
-                  Retry
-                </Button>
-              )}
-              <Tip label="Use another token in this browser">
-                <Button size="sm" icon={<KeyRound />} onClick={() => app.setTokenOpen(true)}>
-                  Change Token
-                </Button>
-              </Tip>
-            </div>
-          </div>
-        </section>
+        </div>
+        <div className={row}>
+          <span>Server</span>
+          <span className="flex items-center gap-3">
+            <span className="font-mono text-xs text-muted-foreground">{location.host}</span>
+            {app.server === 'closed' && (
+              <Button size="sm" onClick={app.retry}>
+                Retry
+              </Button>
+            )}
+          </span>
+        </div>
+        <div className={row}>
+          <span>Token</span>
+          <span className="flex items-center gap-3">
+            <span className="text-muted-foreground">{app.token ? 'Saved in this browser' : 'Not set'}</span>
+            <Tip label="Use another token in this browser">
+              <Button size="sm" onClick={() => app.setTokenOpen(true)}>
+                Change…
+              </Button>
+            </Tip>
+          </span>
+        </div>
+      </section>
+      <section>
+        <h2 className="mb-2 px-1 text-[13px] font-semibold">Pair a Device</h2>
         <Pairing />
-      </div>
-    </>
+      </section>
+    </div>
   )
 }

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { artwork, playlistArt, seedOf, starTile } from './lib/art'
 import { image } from './lib/image'
 import { join, type Paged } from './lib/paged'
+import { hashOf, routeOf } from './lib/route'
 
 // The protocol, kept in step with ios/Connect/Bridge.swift and server/main.go:
 // - to the phone: {"cmd": ...}, sent through `send` below and handled in Bridge.handle;
@@ -12,8 +13,9 @@ import { join, type Paged } from './lib/paged'
 // IDs travel as strings: a persistentID is a UInt64, too big for a JavaScript number.
 
 /**
- * A song. From /api/search it is a catalog song: `id` is the Apple Music store ID that playNow and friends take.
- * From the phone's library (`library`) `id` is its persistentID, and its album and artist can be opened.
+ * A song. From /api/search and /api/lookup it is a catalog song: `id` is the Apple Music store ID that playNow and
+ * friends take, and `albumId` and `artistId` are store IDs too. From the phone's library (`library`) all three are
+ * persistentIDs. Either way the album and artist open: in the catalog or in the library.
  */
 export type Song = {
   id: string
@@ -32,6 +34,11 @@ export type Album = { id: string; title: string; artist: string; artistId?: stri
 /** `album` is one of the artist's albums, whose cover stands for the artist. */
 export type Artist = { id: string; name: string; genre: string; album: string; songs: number }
 export type Kind = 'playlist' | 'album' | 'artist'
+/** Catalog albums and artists, from /api/search. iTunes has no artist pictures: an artist's is one of its covers. */
+export type CatalogAlbum = { id: string; title: string; artist: string; artistId?: string; artwork: string }
+export type CatalogArtist = { id: string; name: string; genre: string; artwork: string }
+/** A catalog album or artist and its songs, from /api/lookup. */
+export type CatalogPage = { name: string; artist?: string; artistId?: string; artwork?: string; genre?: string; year?: number; songs: Song[] }
 /** Something in the library that plays as a whole: a playlist, an album or an artist. */
 export type Collection = { kind: Kind; id: string }
 /** A collection's page as the phone sends it: its header, and its songs joined from pages. */
@@ -48,13 +55,14 @@ export type NowPlaying = {
   favorite?: boolean | null
   /** The song's Apple Music store ID, '' when it has none (a song not from Apple Music). Missing from older iPhone apps. */
   storeId?: string
-  /** Set when the song is in the library: a streamed one has no album or artist page. */
+  /** Set when the song is in the library: a streamed one has no album or artist page. `itemId` is its persistentID. */
+  itemId?: string
   albumId?: string
   artistId?: string
 }
 
 export type View = 'search' | 'playlists' | 'albums' | 'artists' | 'queue' | 'device'
-/** A page: a view, or with `detail` set, one playlist, album or artist in it. */
+/** A page: a view, or with `detail` set, one playlist, album or artist in it. Under Search that is a catalog album or artist. */
 export type Route = { view: View; detail?: Collection }
 /** Where each kind of collection lives in the sidebar. */
 export const homeOf: Record<Kind, View> = { playlist: 'playlists', album: 'albums', artist: 'artists' }
@@ -62,6 +70,13 @@ const keyOf = (c: Collection) => `${c.kind}:${c.id}`
 export type Sort = 'default' | 'title'
 /** The server link and the phone behind it: offline when either is down. */
 export type Link = 'connecting' | 'connected' | 'offline'
+
+type Found = { songs: Song[]; artists: CatalogArtist[]; albums: CatalogAlbum[] }
+const none: Found = { songs: [], artists: [], albums: [] }
+/** A search needs this many characters: one letter matches half the catalog. */
+export const minSearch = 2
+// Answers to recent searches, by query in lowercase.
+const answers = new Map<string, Found>()
 
 const nothing: NowPlaying = { title: '', artist: '', album: '', duration: 0, position: 0, playing: false, artwork: '', favorite: null }
 
@@ -77,7 +92,7 @@ export const coverOf = (p: Playlist) => (isFavorites(p) ? starTile() : playlistA
 
 
 /** An iTunes artwork URL at another size; they end in /100x100bb.jpg. */
-const sized = (url: string, px: number) => url.replace(/\/\d+x\d+bb\./, `/${px}x${px}bb.`)
+export const sized = (url: string, px: number) => url.replace(/\/\d+x\d+bb\./, `/${px}x${px}bb.`)
 
 // A pairing link carries the token in the fragment, which never reaches the server.
 function savedToken() {
@@ -157,6 +172,36 @@ export function useThumb(album: string | undefined, live: boolean) {
   return [ref, src] as const
 }
 
+// Catalog albums and artists opened from search, by store ID: one iTunes lookup each, kept for Back.
+const lookups = new Map<string, CatalogPage>()
+
+/** A catalog album or artist and its songs: undefined while it loads, null when it couldn't. */
+export function useLookup(id: string) {
+  const { token } = useApp()
+  const [page, setPage] = useState(() => lookups.get(id))
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (lookups.has(id) || !token) return
+    const ctl = new AbortController()
+    fetch(`/api/lookup?id=${encodeURIComponent(id)}`, { headers: headers(token), signal: ctl.signal })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`The server answered ${res.status}.`))))
+      .then((p: CatalogPage) => {
+        const got = { ...p, artwork: image(p.artwork && sized(p.artwork, 600)), songs: p.songs.map(catalogSong) }
+        lookups.set(id, got)
+        setPage(got)
+      })
+      .catch((e: Error) => {
+        if (ctl.signal.aborted) return
+        setFailed(true)
+        toast.error('Couldn’t load it from the catalog', { description: e.message })
+      })
+    return () => ctl.abort()
+  }, [id, token])
+  return page ?? (failed ? null : undefined)
+}
+
+const catalogSong = (s: Song): Song => ({ ...s, artwork: image(s.artwork) })
+
 /** Asks the phone for a list: `albums`, `artists`, or the songs of a collection. Quietly does nothing offline. */
 export const request = (cmd: 'albums' | 'artists' | 'songs', c?: Collection) => send(cmd, c ?? {})
 
@@ -184,11 +229,15 @@ function useStore() {
   const [queue, setQueue] = useState<Song[]>([])
   /** What the Music app plays from, when Comect started it: Go to Playlist and the panel's title. */
   const [context, setContext] = useState<(Collection & { name: string }) | null>(null)
-  const [route, setRoute] = useState<Route>({ view: 'search' })
+  const [route, setRoute] = useState<Route>(() => routeOf(location.hash))
   const [history, setHistory] = useState<Route[]>([])
+  // the page lives in the URL, so a reload stays on it; replaced, not pushed, as Back is the toolbar's
+  useEffect(() => {
+    window.history.replaceState(null, '', hashOf(route))
+  }, [route])
   const [query, setQuery] = useState('')
   /** The last answer from /api/search, and the query it answers. */
-  const [found, setFound] = useState<{ q: string; songs: Song[] }>({ q: '', songs: [] })
+  const [found, setFound] = useState<{ q: string } & Found>({ q: '', ...none })
   /** Songs met in search results, to find the store ID and iTunes artwork of the song playing. */
   const [seen, setSeen] = useState(new Map<string, Song>())
   const [find, setFind] = useState('')
@@ -268,29 +317,42 @@ function useStore() {
     }
   }, [token, attempt])
 
-  // Search as the user types, a moment after the last key.
+  // Search as the user types, a moment after the last key, from two characters on. A newer query aborts the older
+  // one's request, and a query already answered (typing back over it) is answered again from memory.
   const q = query.trim()
+  const term = q.length >= minSearch ? q : ''
+  const cached = answers.get(term.toLowerCase())
   useEffect(() => {
-    if (!q || !token) return
+    if (!term || !token || answers.has(term.toLowerCase())) return
     const ctl = new AbortController()
     const t = setTimeout(async () => {
-      let songs: Song[] = []
+      let f = none
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { headers: headers(token), signal: ctl.signal })
+        const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { headers: headers(token), signal: ctl.signal })
         if (!res.ok) throw new Error(`The server answered ${res.status}.`)
-        songs = ((await res.json()) as Song[]).map((s) => ({ ...s, artwork: image(s.artwork) }))
+        const got = (await res.json()) as Found
+        // a tile is about 200 px wide: iTunes' 100 px covers would blur
+        const big = (url: string) => image(url && sized(url, 400))
+        f = {
+          songs: got.songs.map(catalogSong),
+          artists: got.artists.map((a) => ({ ...a, artwork: big(a.artwork) })),
+          albums: got.albums.map((a) => ({ ...a, artwork: big(a.artwork) })),
+        }
+        answers.set(term.toLowerCase(), f)
+        if (answers.size > 50) answers.delete(answers.keys().next().value!)
       } catch (e) {
         if (ctl.signal.aborted) return
         toast.error('Search failed', { description: e instanceof Error ? e.message : String(e) })
       }
-      setFound({ q, songs })
-      setSeen((m) => new Map([...m, ...songs.map((s) => [key(s), s] as const)]))
-    }, 250)
+      setFound({ q: term, ...f })
+      setSeen((m) => new Map([...m, ...f.songs.map((s) => [key(s), s] as const)]))
+    }, 300)
     return () => {
       clearTimeout(t)
       ctl.abort()
     }
-  }, [q, token])
+  }, [term, token])
+  const results = cached ? { q: term, ...cached } : found
 
   /** Why commands can't reach the phone, if they can't. */
   const down: 'unpaired' | 'server' | 'phone' | null = !token || tokenRejected ? 'unpaired' : server === 'closed' ? 'server' : phone === false ? 'phone' : null
@@ -308,9 +370,14 @@ function useStore() {
 
   const playing = now.title ? now : null
   const match = playing ? seen.get(key(playing)) : undefined
-  // The phone's store ID is exact; a search match by title and artist stands in when it sends none.
-  const known: Song | undefined =
-    playing?.storeId ? { id: playing.storeId, title: playing.title, artist: playing.artist, album: playing.album, artwork: match?.artwork ?? '' } : match
+  // The song playing as a listed song, so it takes the same actions: the library's when the phone finds it there,
+  // else Apple Music's by store ID, else a search match by title and artist.
+  const named = playing && { title: playing.title, artist: playing.artist, album: playing.album }
+  const known: Song | undefined = playing?.itemId
+    ? { ...named!, id: playing.itemId, library: true, artwork: '', albumId: playing.albumId, artistId: playing.artistId }
+    : playing?.storeId
+      ? { ...match, ...named!, id: playing.storeId, artwork: match?.artwork ?? '' }
+      : match
   // null hides the star: nothing plays, or the iPhone app predates it
   const favorite = now.favorite == null ? null : (favoritePending ?? now.favorite)
 
@@ -341,7 +408,7 @@ function useStore() {
     /** What plays on the iPhone, or null when nothing does. */
     playing,
     stateAt,
-    /** The song playing as a catalog song, when its store ID is known: from the phone, or from a search. It can go to a playlist. */
+    /** The song playing as a listed song, when the phone or a search names it: it takes a listed song's actions. */
     known,
     /** The playing song's cover: the phone's, else iTunes', else a drawn one. */
     art: image(now.artwork) || image(known?.artwork && sized(known.artwork, 600)) || artwork(seedOf(now.album || now.title)),
@@ -358,8 +425,8 @@ function useStore() {
 
     route,
     go,
-    /** Opens a playlist, album or artist page, under its own sidebar entry. */
-    open: (c: Collection) => go({ view: homeOf[c.kind], detail: c }),
+    /** Opens a playlist, album or artist page, under its own sidebar entry; a catalog one (by store ID) under Search. */
+    open: (c: Collection, catalog = false) => go({ view: catalog ? 'search' : homeOf[c.kind], detail: c }),
     back: () => {
       setFind('')
       setRoute(history.at(-1) ?? { view: route.view })
@@ -367,9 +434,13 @@ function useStore() {
     },
     query,
     setQuery,
-    results: found.songs,
+    /**
+     * The catalog's answer to the search, and the query (`q`) it answers. While a newer query waits for its answer,
+     * this is still the last one, so the page never flashes empty.
+     */
+    found: results,
     /** A search waits for its answer: the one shown is for another query. */
-    searching: q !== found.q,
+    searching: !!term && results.q !== term,
     find,
     setFind,
     sort,

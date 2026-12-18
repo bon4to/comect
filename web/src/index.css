@@ -139,6 +139,25 @@
   background: var(--border);
 }
 
+/* Menus highlight the item under the pointer in the accent, with a white label, as macOS menus do. */
+.lg-menu-card,
+.lg-combobox-card { --lg-highlight: var(--lg-fill); }
+.lg-menu-item:is(:hover, :focus-visible):not(:disabled),
+.lg-combobox-option[data-active] { color: #fff; }
+
+/* Glisse draws every button's icon at 20px, the size for its 40px buttons. A small button's icon sits near its label's
+   size, as in macOS. */
+.lg-button[data-size="sm"] > svg { width: 15px; height: 15px; }
+
+/* shortcut: Glisse 1.0.2 readies a toolbar group's press by putting an inert copy of the group inside it for a moment.
+   A lone button (Back) then stops being :only-child, loses the rule that makes it fill the glass, and the group
+   widens for about 350 ms. This applies that rule while the copy is there; drop it once Glisse leaves :only-child be. */
+.lg-toolbar-item:first-child:has(+ [inert]:last-child) {
+  height: 36px;
+  margin-inline: -4px;
+  border-radius: 18px;
+}
+
 /* A song row's hover actions: plain icons, as in the Music app, not glass circles. */
 .row-actions .lg-button {
   --lg-control-size: 24px;
@@ -176,3 +195,16 @@
       scrollbar instead; thin, so Chromium takes it over the hiding ::-webkit-scrollbar rule. */
 .lg-scroll > .lg-scroller { display: none !important; }
 .lg-scroll[data-soften] > :first-child { scrollbar-width: thin; margin-inline-end: 0; }
+
+/* An artist's picture fades into the page: faintly at first, then fully by the header's foot. */
+.hero-fade {
+  background: linear-gradient(
+    to bottom,
+    transparent 30%,
+    color-mix(in oklab, var(--background) 8%, transparent) 45%,
+    color-mix(in oklab, var(--background) 25%, transparent) 58%,
+    color-mix(in oklab, var(--background) 52%, transparent) 72%,
+    color-mix(in oklab, var(--background) 80%, transparent) 86%,
+    var(--background)
+  );
+}
