@@ -43,6 +43,9 @@ function handle(msg) {
     $("artist").textContent = [msg.artist, msg.album].filter(Boolean).join(" — ");
     $("toggle").textContent = msg.playing ? "⏸" : "▶";
     $("seek").max = Math.floor(msg.duration);
+    $("favorite").hidden = msg.favorite == null; // older iPhone app, or nothing playing
+    $("favorite").textContent = msg.favorite ? "★" : "☆";
+    $("favorite").setAttribute("aria-pressed", String(Boolean(msg.favorite)));
     if (msg.artwork) $("art").src = msg.artwork;
     else $("art").removeAttribute("src");
   } else if (msg.type === "playlists") {
@@ -99,6 +102,7 @@ $("seek").onchange = () => {
 $("toggle").onclick = () => send(state.playing ? "pause" : "play");
 $("previous").onclick = () => send("previous");
 $("next").onclick = () => send("next");
+$("favorite").onclick = () => send("favorite", { value: !state.favorite });
 
 function row(img, title, sub, buttons) {
   const li = document.createElement("li");

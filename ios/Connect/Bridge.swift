@@ -145,6 +145,14 @@ final class Bridge: ObservableObject {
             player.play()
         case "playNext": player.prepend(MPMusicPlayerStoreQueueDescriptor(storeIDs: [id]))
         case "playLater": player.append(MPMusicPlayerStoreQueueDescriptor(storeIDs: [id]))
+        case "favorite":
+            guard let item = player.nowPlayingItem else { return sendError("Nothing is playing") }
+            Favorites.set(item, favorite: msg["value"] as? Bool ?? true) { error in
+                Task { @MainActor in
+                    if let error { self.sendError("Favorite failed: \(error)") }
+                    self.sendState()
+                }
+            }
         case "playlists": sendPlaylists()
         case "playPlaylist":
             guard let list = playlist(id) else { return sendError("Playlist not found") }
@@ -188,6 +196,7 @@ final class Bridge: ObservableObject {
             "position": position.isFinite ? position : 0,
             "playing": player.playbackState == .playing,
             "artwork": item == nil ? "" : artwork,
+            "favorite": item.map { Favorites.isFavorite($0) as Any } ?? NSNull(),
         ])
     }
 

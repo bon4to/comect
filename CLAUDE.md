@@ -22,6 +22,7 @@ The code is the source of truth; these are the two ends to keep in sync.
 
 - `ios/Connect.xcodeproj` is generated. Change `ios/project.yml`, then run `xcodegen generate` in `ios/`; edits made in Xcode's settings UI disappear on the next generate.
 - iOS behaviour is only verifiable on a real iPhone. An unsigned `xcodebuild` proves it compiles; report device behaviour as unverified until the user has tried it.
+- Favorites (the star) use MediaPlayer's private favorite request in `ios/Connect/Favorites.swift`, because the public API has none on a free Apple ID. Re-test it on a device after major iOS updates.
 - iOS exposes the current song only. The Music app's Up Next list is unreadable, so a queue view has to be tracked by Comect itself (issue #9).
 
 ## Workflow
