@@ -17,6 +17,8 @@ let ws;
 let state = { playing: false, position: 0, duration: 0 };
 let stateAt = 0; // when the last state arrived, to advance the position locally
 let seeking = false;
+let favoritePending = null; // optimistic star, shown until the phone confirms or fails
+let favoriteTimer;
 
 function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
@@ -43,15 +45,34 @@ function handle(msg) {
     $("artist").textContent = [msg.artist, msg.album].filter(Boolean).join(" — ");
     $("toggle").textContent = msg.playing ? "⏸" : "▶";
     $("seek").max = Math.floor(msg.duration);
+    if (msg.favorite === favoritePending) favoritePending = null;
+    renderFavorite();
     if (msg.artwork) $("art").src = msg.artwork;
     else $("art").removeAttribute("src");
   } else if (msg.type === "playlists") {
     renderPlaylists(msg.items);
   } else if (msg.type === "error") {
+    favoritePending = null; // a failed favorite falls back to the phone's real state
+    renderFavorite();
     $("error").textContent = msg.message;
     $("error").hidden = false;
     setTimeout(() => ($("error").hidden = true), 5000);
   }
+}
+
+function renderFavorite() {
+  const favorite = favoritePending ?? state.favorite;
+  $("favorite").hidden = state.favorite == null; // older iPhone app, or nothing playing
+  $("favorite").textContent = favorite ? "★" : "☆";
+  $("favorite").setAttribute("aria-pressed", String(Boolean(favorite)));
+}
+
+let toastTimer;
+function toast(text) {
+  $("toast").textContent = text;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 2500);
 }
 
 function setStatus(text, online) {
@@ -99,6 +120,19 @@ $("seek").onchange = () => {
 $("toggle").onclick = () => send(state.playing ? "pause" : "play");
 $("previous").onclick = () => send("previous");
 $("next").onclick = () => send("next");
+$("favorite").onclick = () => {
+  const value = !(favoritePending ?? state.favorite);
+  send("favorite", { value });
+  favoritePending = value;
+  clearTimeout(favoriteTimer);
+  // states sent before the phone finishes still carry the old value; give up waiting after 5 s
+  favoriteTimer = setTimeout(() => {
+    favoritePending = null;
+    renderFavorite();
+  }, 5000);
+  renderFavorite();
+  if (value) toast("Added to Favorites");
+};
 
 function row(img, title, sub, buttons) {
   const li = document.createElement("li");

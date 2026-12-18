@@ -32,6 +32,7 @@ h2 { font-size: 16px; margin: 24px 0 8px; }
 
 button { font: inherit; border: 1px solid var(--line); background: none; color: var(--fg); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 button:hover { border-color: var(--muted); }
+#favorite[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 button.big { background: var(--accent); border-color: var(--accent); color: #fff; font-size: 18px; padding: 6px 16px; }
 
 input[type=search], select { font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--fg); }
@@ -46,6 +47,7 @@ input[type=search] { width: 100%; }
 .list .sub { font-size: 13px; color: var(--muted); }
 .list button { font-size: 13px; padding: 2px 8px; }
 .error { color: var(--accent); }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: 14px; }
 
 @media (max-width: 480px) {
   .now, .pair { flex-direction: column; }
