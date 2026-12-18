@@ -149,6 +149,15 @@
    size, as in macOS. */
 .lg-button[data-size="sm"] > svg { width: 15px; height: 15px; }
 
+/* shortcut: Glisse 1.0.2 readies a toolbar group's press by putting an inert copy of the group inside it for a moment.
+   A lone button (Back) then stops being :only-child, loses the rule that makes it fill the glass, and the group
+   widens for about 350 ms. This applies that rule while the copy is there; drop it once Glisse leaves :only-child be. */
+.lg-toolbar-item:first-child:has(+ [inert]:last-child) {
+  height: 36px;
+  margin-inline: -4px;
+  border-radius: 18px;
+}
+
 /* A song row's hover actions: plain icons, as in the Music app, not glass circles. */
 .row-actions .lg-button {
   --lg-control-size: 24px;
