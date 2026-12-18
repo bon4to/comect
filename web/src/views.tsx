@@ -375,20 +375,22 @@ function Detail({ c }: { c: Collection }) {
         ? app.albums?.items.find((a) => a.id === c.id)?.title
         : app.artists?.items.find((a) => a.id === c.id)?.name) ||
     ''
-  const body = !page ? (
-    app.link === 'offline' ? <Empty>The songs show here once the iPhone connects.</Empty> : <SkeletonRows />
-  ) : list.length ? (
-    <SongTable songs={list} from={{ c, name, artist: page.artist }} album={c.kind === 'album'} />
-  ) : app.find ? (
-    <Empty>No songs match “{app.find}”.</Empty>
-  ) : complete(page) ? (
-    <Empty>No songs here yet.</Empty>
-  ) : (
-    <SkeletonRows />
-  )
+  const body = (cap?: number) =>
+    !page ? (
+      app.link === 'offline' ? <Empty>The songs show here once the iPhone connects.</Empty> : <SkeletonRows />
+    ) : list.length ? (
+      <SongTable songs={list.slice(0, cap)} from={{ c, name, artist: page.artist }} album={c.kind === 'album'} />
+    ) : app.find ? (
+      <Empty>No songs match “{app.find}”.</Empty>
+    ) : complete(page) ? (
+      <Empty>No songs here yet.</Empty>
+    ) : (
+      <SkeletonRows />
+    )
   if (c.kind === 'artist')
     return (
       <ArtistPage
+        key={c.id}
         name={name}
         songs={songs}
         buttons={collectionButtons(app, c, name)}
@@ -434,15 +436,31 @@ function Detail({ c }: { c: Collection }) {
         meta={meta}
         buttons={collectionButtons(app, c, name, true)}
       />
-      {body}
+      {body()}
       {c.kind === 'album' && page && complete(page) && songs.length > 0 && <AlbumFoot songs={songs} />}
     </div>
   )
 }
 
-/** An artist, as the Music app on the Mac shows one: the name, the albums, then the songs. `tile` draws an album. */
-function ArtistPage(props: { name: string; songs: Song[]; buttons: ReactNode; body: ReactNode; tile: (id: string, first: Song) => ReactNode }) {
+/** How many songs an artist page lists before "See More", so its albums stay in reach. */
+const artistSongs = 5
+
+/**
+ * An artist, as the Music app shows one: the name, its songs, then its albums. `top` marks songs in catalog order,
+ * which iTunes ranks by popularity; the library's come in the phone's order. `tile` draws an album.
+ */
+function ArtistPage(props: {
+  name: string
+  songs: Song[]
+  top?: boolean
+  buttons: ReactNode
+  body: (cap?: number) => ReactNode
+  tile: (id: string, first: Song) => ReactNode
+}) {
   const app = useApp()
+  const [all, setAll] = useState(false)
+  // a find lists every match
+  const cap = all || app.find ? undefined : artistSongs
   // an artist's albums are the albums its songs are on
   const albums = [...new Map(props.songs.filter((s) => s.albumId).map((s) => [s.albumId!, s])).entries()].filter(([, s]) => matches(app.find, s.album))
   const n = props.songs.length
@@ -451,14 +469,21 @@ function ArtistPage(props: { name: string; songs: Song[]; buttons: ReactNode; bo
       <PageTitle title={props.name} sub={n ? `${albums.length} ${albums.length === 1 ? 'album' : 'albums'}, ${n} ${n === 1 ? 'song' : 'songs'}` : undefined}>
         {props.buttons}
       </PageTitle>
+      <section className="mb-10">
+        <h2 className="mb-1 text-[17px] font-bold">{props.top ? 'Top Songs' : 'Songs'}</h2>
+        {props.body(cap)}
+        {cap && n > cap && (
+          <button type="button" onClick={() => setAll(true)} className="mt-2 px-2 text-[13px] font-medium text-brand hover:underline">
+            See More
+          </button>
+        )}
+      </section>
       {albums.length > 0 && (
         <section className="mb-10">
           <h2 className="mb-3 text-[17px] font-bold">Albums</h2>
           <Grid items={albums}>{([id, first]) => props.tile(id, first)}</Grid>
         </section>
       )}
-      <h2 className="mb-1 text-[17px] font-bold">Songs</h2>
-      {props.body}
     </div>
   )
 }
@@ -476,13 +501,13 @@ function CatalogDetail({ c }: { c: Collection }) {
   // until the lookup answers, the name shown in search results stands in
   const name = page?.name || (c.kind === 'album' ? app.found.albums.find((a) => a.id === c.id)?.title : app.found.artists.find((a) => a.id === c.id)?.name) || ''
   const buttons = <PlayButtons name={name} onPlay={() => songs[0] && app.play(songs[0])} download={c.kind === 'album'} />
-  const body =
+  const body = (cap?: number) =>
     page === undefined ? (
       <SkeletonRows />
     ) : page === null ? (
       <Empty>Comect couldn’t load this from the catalog.</Empty>
     ) : list.length ? (
-      <SongTable songs={list} from={{ name, artist: page.artist }} album={c.kind === 'album'} />
+      <SongTable songs={list.slice(0, cap)} from={{ name, artist: page.artist }} album={c.kind === 'album'} />
     ) : app.find ? (
       <Empty>No songs match “{app.find}”.</Empty>
     ) : (
@@ -491,6 +516,8 @@ function CatalogDetail({ c }: { c: Collection }) {
   if (c.kind === 'artist')
     return (
       <ArtistPage
+        key={c.id}
+        top
         name={name}
         songs={songs}
         buttons={buttons}
@@ -509,7 +536,7 @@ function CatalogDetail({ c }: { c: Collection }) {
         meta={[page?.genre, page?.year].filter(Boolean).join(' · ')}
         buttons={buttons}
       />
-      {body}
+      {body()}
       {songs.length > 0 && <AlbumFoot songs={songs} />}
     </div>
   )
