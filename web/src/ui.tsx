@@ -272,7 +272,7 @@ function SongRow({ song, phone }: { song: Song; phone: boolean }) {
         <span role="cell" className="relative min-w-0">
           <span className="block truncate text-[13px] text-muted-foreground">{song.artist}</span>
           {hot && (
-            <span className="absolute inset-y-0 right-0 flex items-center gap-1.5 pl-6 [background:linear-gradient(to_right,transparent,color-mix(in_srgb,var(--foreground)_5.5%,var(--background))_1.5rem)]">
+            <span className="row-actions absolute inset-y-0 right-0 flex items-center gap-1 pl-6 [background:linear-gradient(to_right,transparent,color-mix(in_srgb,var(--foreground)_5.5%,var(--background))_1.5rem)]">
               <Tip label="Play Next">
                 <Button size="sm" icon={<ListStart />} aria-label={`Play ${song.title} next`} onClick={() => app.playNext(song)} />
               </Tip>
@@ -281,7 +281,7 @@ function SongRow({ song, phone }: { song: Song; phone: boolean }) {
               </Tip>
               {app.playlists?.length ? (
                 <Tip label="Add to Playlist">
-                  <span style={small}>
+                  <span>
                     <Menu aria-label={`Add ${song.title} to a playlist`} icon={<ListPlus />} items={playlistItems(app, song).slice(1)} align="end" />
                   </span>
                 </Tip>
@@ -289,7 +289,7 @@ function SongRow({ song, phone }: { song: Song; phone: boolean }) {
             </span>
           )}
         </span>
-        <span role="cell" className="grid place-items-center" style={small}>
+        <span role="cell" className="row-actions grid place-items-center">
           {hot ? <Menu aria-label={`More for ${song.title}`} items={menu} align="end" /> : <Ellipsis className="size-4 text-muted-foreground" aria-hidden />}
         </span>
       </div>

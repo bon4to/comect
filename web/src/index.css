@@ -138,3 +138,23 @@
   width: 1px;
   background: var(--border);
 }
+
+/* A song row's hover actions: plain icons, as in the Music app, not glass circles. */
+.row-actions .lg-button {
+  --lg-control-size: 24px;
+  width: 24px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--muted-foreground);
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.row-actions .lg-button::after { display: none; }
+.row-actions .lg-button:hover,
+.row-actions .lg-button[aria-expanded="true"] {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.row-actions .lg-button > svg { width: 16px; height: 16px; }
