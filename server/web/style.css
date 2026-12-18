@@ -47,6 +47,7 @@ input[type=search] { width: 100%; }
 .list .sub { font-size: 13px; color: var(--muted); }
 .list button { font-size: 13px; padding: 2px 8px; }
 .error { color: var(--accent); }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: 14px; }
 
 @media (max-width: 480px) {
   .now, .pair { flex-direction: column; }
