@@ -2,6 +2,9 @@
 
 # Comect
 
+[![CI](https://github.com/bon4to/comect/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/bon4to/comect/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Control the Music app on your iPhone from any browser, like Spotify Connect for Apple Music. Self-hosted.
 
 <picture>
@@ -55,3 +58,11 @@ Then open `http://<server-ip>:8080` on your PC and enter the token.
 - iOS gives no access to the full Up Next list, so the remote can add to the queue but not show it.
 - The app plays silent audio in the background so iOS doesn't suspend it. Force-quitting it disconnects the remote.
 - Add-to-playlist uses a deprecated API and may only work for some playlists.
+
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to run, test and submit changes, and [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## License
+
+[MIT](LICENSE)

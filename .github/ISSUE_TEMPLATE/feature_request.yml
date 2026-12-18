@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest something Comect should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: The situation you are in, not the solution yet.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: markdown
+    attributes:
+      value: |
+        Good to know before asking: Comect controls the iPhone's Music app without the paid Apple Developer Program.
+        That rules out anything needing the Apple Music API, and iOS does not let an app read the Music app's Up Next list.

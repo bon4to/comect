@@ -1,0 +1,53 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start a playlist from the remote
+        2. Lock the iPhone
+        3. Click next
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      multiple: true
+      options:
+        - Web remote (browser)
+        - iPhone app
+        - Server
+        - Setup or docs
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Comect version
+      description: Release tag or commit, for both the server and the iPhone app if they differ.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: iOS version, browser, and how the server runs (Docker, binary, OS).
+      placeholder: iOS 26.2, Firefox 150 on Windows 11, Docker on a Raspberry Pi
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Server output, the status line shown in the iPhone app, or the browser console. Remove your token first.
+      render: text
