@@ -8,7 +8,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -199,5 +201,111 @@ func TestReplayOnlyState(t *testing.T) {
 	}
 	if _, b, err := remote.Read(ctx); err != nil || string(b) != `{"type":"state","title":"B"}` {
 		t.Fatalf("after the replay: %s, %v", b, err)
+	}
+}
+
+// TestCatalog checks that one search splits into songs, artists and albums with string IDs, and that a lookup
+// takes a numeric ID only and returns the album's header and songs.
+func TestCatalog(t *testing.T) {
+	var mu sync.Mutex
+	var calls []string
+	called := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return calls
+	}
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls = append(calls, r.URL.Path+"?"+r.URL.RawQuery)
+		mu.Unlock()
+		switch {
+		case r.URL.Path == "/search":
+			_, _ = w.Write([]byte(`{"results":[
+				{"wrapperType":"artist","artistId":1293307196,"artistName":"Cypis","primaryGenreName":"Hip-Hop/Rap"},
+				{"wrapperType":"track","kind":"song","artistId":1293307196,"collectionId":6807348525,"trackId":6807348526,
+				 "artistName":"Cypis","collectionName":"Studentka - Single","trackName":"Studentka","trackTimeMillis":181500,"trackNumber":1,
+				 "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg"},
+				{"wrapperType":"collection","collectionType":"Album","artistId":1293307196,"collectionId":6807348525,
+				 "artistName":"Cypis","collectionName":"Studentka - Single","artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg"},
+				{"wrapperType":"collection","collectionType":"Album","collectionId":5,"artistName":"Various Artists","collectionName":"Hits"}]}`))
+		case r.URL.Query().Get("id") == "1440857781":
+			_, _ = w.Write([]byte(`{"results":[
+				{"wrapperType":"collection","artistId":909253,"collectionId":1440857781,"artistName":"Jack Johnson",
+				 "collectionName":"In Between Dreams","primaryGenreName":"Rock","releaseDate":"2005-03-01T08:00:00Z",
+				 "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/b.jpg/100x100bb.jpg"},
+				{"wrapperType":"track","artistId":909253,"collectionId":1440857781,"trackId":1440857786,"artistName":"Jack Johnson",
+				 "collectionName":"In Between Dreams","trackName":"Better Together","trackNumber":1,"trackTimeMillis":207679}]}`))
+		default:
+			_, _ = w.Write([]byte(`{"resultCount":0,"results":[]}`))
+		}
+	}))
+	defer stub.Close()
+	defer func(was string) { itunes = was }(itunes)
+	itunes = stub.URL
+
+	srv := httptest.NewServer(newServer("secret", "us"))
+	defer srv.Close()
+	get := func(path string, token string, into any) int {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode == http.StatusOK {
+			if err := json.NewDecoder(res.Body).Decode(into); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return res.StatusCode
+	}
+
+	if code := get("/api/search?q=cypis", "wrong", nil); code != http.StatusUnauthorized {
+		t.Fatalf("search with a wrong token: %d", code)
+	}
+	if code := get("/api/lookup?id=1440857781", "wrong", nil); code != http.StatusUnauthorized {
+		t.Fatalf("lookup with a wrong token: %d", code)
+	}
+
+	var f found
+	if code := get("/api/search?q=cypis", "secret", &f); code != http.StatusOK {
+		t.Fatalf("search: %d", code)
+	}
+	if c := called(); len(c) != 1 || !strings.Contains(c[0], "entity=musicArtist%2Calbum%2Csong") {
+		t.Fatalf("search should make one iTunes call for all three kinds, made %v", c)
+	}
+	want := found{
+		Songs: []song{{ID: "6807348526", Title: "Studentka", Artist: "Cypis", Album: "Studentka - Single",
+			Artwork: "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg", AlbumID: "6807348525", ArtistID: "1293307196", Duration: 181.5, Track: 1}},
+		Artists: []artist{{ID: "1293307196", Name: "Cypis", Genre: "Hip-Hop/Rap", Artwork: "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg"}},
+		Albums: []album{
+			{ID: "6807348525", Title: "Studentka - Single", Artist: "Cypis", ArtistID: "1293307196", Artwork: "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/100x100bb.jpg"},
+			{ID: "5", Title: "Hits", Artist: "Various Artists"},
+		},
+	}
+	if !reflect.DeepEqual(f, want) {
+		t.Fatalf("search:\n got %+v\nwant %+v", f, want)
+	}
+
+	for _, bad := range []string{"", "abc", "-1", "1%2C2", "1%26entity%3Dalbum", "99999999999999999999999"} {
+		if code := get("/api/lookup?id="+bad, "secret", nil); code != http.StatusBadRequest {
+			t.Fatalf("lookup id %q: want 400, got %d", bad, code)
+		}
+	}
+	if c := called(); len(c) != 1 {
+		t.Fatalf("a rejected lookup reached iTunes: %v", c)
+	}
+
+	var p page
+	if code := get("/api/lookup?id=1440857781", "secret", &p); code != http.StatusOK {
+		t.Fatalf("lookup: %d", code)
+	}
+	if p.Name != "In Between Dreams" || p.Artist != "Jack Johnson" || p.ArtistID != "909253" || p.Year != 2005 || p.Genre != "Rock" ||
+		len(p.Songs) != 1 || p.Songs[0].ID != "1440857786" || p.Songs[0].Track != 1 || p.Songs[0].Duration != 207.679 {
+		t.Fatalf("lookup: %+v", p)
+	}
+	if code := get("/api/lookup?id=42", "secret", nil); code != http.StatusNotFound {
+		t.Fatalf("lookup of an unknown ID: want 404, got %d", code)
 	}
 }

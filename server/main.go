@@ -136,6 +136,13 @@ func newServer(token, country string) http.Handler {
 		}
 		search(w, r, country)
 	})
+	mux.HandleFunc("/api/lookup", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(r) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		lookup(w, r, country)
+	})
 	mux.HandleFunc("/api/pair", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(r) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -177,58 +184,203 @@ func pair(w http.ResponseWriter, r *http.Request, token string) {
 	}
 }
 
-// search proxies the iTunes Search API. Its trackId is the Apple Music store ID.
+// itunes is the iTunes Search API, whose IDs are Apple Music store IDs. Tests point it at a stub.
+var itunes = "https://itunes.apple.com"
+
+// result is one item of an iTunes answer: an artist, an album ("collection") or a song ("track").
+type result struct {
+	Wrapper      string `json:"wrapperType"`
+	ArtistID     int64  `json:"artistId"`
+	CollectionID int64  `json:"collectionId"`
+	TrackID      int64  `json:"trackId"`
+	Artist       string `json:"artistName"`
+	Collection   string `json:"collectionName"`
+	Track        string `json:"trackName"`
+	Artwork      string `json:"artworkUrl100"`
+	Genre        string `json:"primaryGenreName"`
+	Released     string `json:"releaseDate"`
+	Millis       int64  `json:"trackTimeMillis"`
+	Number       int    `json:"trackNumber"`
+}
+
+// A catalog song. albumId and artistId are store IDs too: they open the album's and artist's catalog pages.
+type song struct {
+	ID       string  `json:"id"`
+	Title    string  `json:"title"`
+	Artist   string  `json:"artist"`
+	Album    string  `json:"album"`
+	Artwork  string  `json:"artwork"`
+	AlbumID  string  `json:"albumId,omitempty"`
+	ArtistID string  `json:"artistId,omitempty"`
+	Duration float64 `json:"duration,omitempty"`
+	Track    int     `json:"track,omitempty"`
+}
+
+type album struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Artist   string `json:"artist"`
+	ArtistID string `json:"artistId,omitempty"`
+	Artwork  string `json:"artwork"`
+}
+
+// An artist. iTunes has no artist pictures: artwork is the cover of one of its albums in the same answer, or empty.
+type artist struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Genre   string `json:"genre"`
+	Artwork string `json:"artwork"`
+}
+
+type found struct {
+	Songs   []song   `json:"songs"`
+	Artists []artist `json:"artists"`
+	Albums  []album  `json:"albums"`
+}
+
+// page is a catalog album or artist and its songs, as /api/lookup answers.
+type page struct {
+	Name     string `json:"name"`
+	Artist   string `json:"artist,omitempty"`
+	ArtistID string `json:"artistId,omitempty"`
+	Artwork  string `json:"artwork,omitempty"`
+	Genre    string `json:"genre,omitempty"`
+	Year     int    `json:"year,omitempty"`
+	Songs    []song `json:"songs"`
+}
+
+// id is a store ID as the browser takes it: a string, empty for none.
+func id(n int64) string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.FormatInt(n, 10)
+}
+
+func songOf(r result) song {
+	return song{
+		ID:       id(r.TrackID),
+		Title:    r.Track,
+		Artist:   r.Artist,
+		Album:    r.Collection,
+		Artwork:  r.Artwork,
+		AlbumID:  id(r.CollectionID),
+		ArtistID: id(r.ArtistID),
+		Duration: float64(r.Millis) / 1000,
+		Track:    r.Number,
+	}
+}
+
+// sortResults splits one search answer into its songs, artists and albums.
+func sortResults(results []result) found {
+	out := found{Songs: []song{}, Artists: []artist{}, Albums: []album{}}
+	covers := map[string]string{} // an artist's first album cover, by artist ID
+	for _, r := range results {
+		switch r.Wrapper {
+		case "track":
+			out.Songs = append(out.Songs, songOf(r))
+		case "collection":
+			a := album{ID: id(r.CollectionID), Title: r.Collection, Artist: r.Artist, ArtistID: id(r.ArtistID), Artwork: r.Artwork}
+			out.Albums = append(out.Albums, a)
+			if _, ok := covers[a.ArtistID]; !ok {
+				covers[a.ArtistID] = a.Artwork
+			}
+		case "artist":
+			out.Artists = append(out.Artists, artist{ID: id(r.ArtistID), Name: r.Artist, Genre: r.Genre})
+		}
+	}
+	for i, a := range out.Artists {
+		out.Artists[i].Artwork = covers[a.ID]
+	}
+	return out
+}
+
+// pageOf reads a lookup answer: the album or artist first, then its songs. false when iTunes knows no such ID.
+func pageOf(results []result) (page, bool) {
+	if len(results) == 0 || results[0].Wrapper == "track" {
+		return page{}, false
+	}
+	head := results[0]
+	p := page{Name: head.Artist, Genre: head.Genre, Songs: []song{}}
+	if head.Wrapper == "collection" {
+		p.Name, p.Artist, p.ArtistID, p.Artwork = head.Collection, head.Artist, id(head.ArtistID), head.Artwork
+		if len(head.Released) >= 4 {
+			p.Year, _ = strconv.Atoi(head.Released[:4])
+		}
+	}
+	for _, r := range results[1:] {
+		if r.Wrapper == "track" {
+			p.Songs = append(p.Songs, songOf(r))
+		}
+	}
+	return p, true
+}
+
+// ask calls the iTunes Search API ("search" or "lookup") and returns its results.
+func ask(ctx context.Context, path string, q url.Values) ([]result, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, itunes+"/"+path+"?"+q.Encode(), nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("iTunes answered %s", res.Status)
+	}
+	var body struct {
+		Results []result `json:"results"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		return nil, errors.New("bad response from iTunes")
+	}
+	return body.Results, nil
+}
+
+func reply(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("write response: %v", err)
+	}
+}
+
+// search finds songs, artists and albums in the catalog. One iTunes call answers all three: iTunes allows about
+// 20 calls a minute, and the remote searches as the user types.
 func search(w http.ResponseWriter, r *http.Request, country string) {
-	q := url.Values{
+	results, err := ask(r.Context(), "search", url.Values{
 		"term":    {r.URL.Query().Get("q")},
 		"media":   {"music"},
-		"entity":  {"song"},
-		"limit":   {"25"},
+		"entity":  {"musicArtist,album,song"},
+		"limit":   {"25"}, // songs; iTunes adds a few artists and albums
 		"country": {country},
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://itunes.apple.com/search?"+q.Encode(), nil)
-	res, err := http.DefaultClient.Do(req)
+	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer res.Body.Close()
-	var body struct {
-		Results []struct {
-			TrackID    int64  `json:"trackId"`
-			TrackName  string `json:"trackName"`
-			ArtistName string `json:"artistName"`
-			Collection string `json:"collectionName"`
-			Artwork    string `json:"artworkUrl100"`
-		} `json:"results"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
-		http.Error(w, "bad response from iTunes", http.StatusBadGateway)
+	reply(w, sortResults(results))
+}
+
+// lookup returns a catalog album or artist, by store ID, with its songs.
+func lookup(w http.ResponseWriter, r *http.Request, country string) {
+	q := r.URL.Query().Get("id")
+	if _, err := strconv.ParseUint(q, 10, 64); err != nil {
+		http.Error(w, "id must be a store ID", http.StatusBadRequest)
 		return
 	}
-	type song struct {
-		ID      string `json:"id"`
-		Title   string `json:"title"`
-		Artist  string `json:"artist"`
-		Album   string `json:"album"`
-		Artwork string `json:"artwork"`
+	// shortcut: an album of more than 50 songs shows its first 50; raise the limit (200 at most) if one bites.
+	results, err := ask(r.Context(), "lookup", url.Values{"id": {q}, "entity": {"song"}, "limit": {"50"}, "country": {country}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
 	}
-	out := []song{}
-	for _, s := range body.Results {
-		out = append(out, song{
-			ID:      strconv.FormatInt(s.TrackID, 10),
-			Title:   s.TrackName,
-			Artist:  s.ArtistName,
-			Album:   s.Collection,
-			Artwork: s.Artwork,
-		})
+	p, ok := pageOf(results)
+	if !ok {
+		http.Error(w, "not in the catalog", http.StatusNotFound)
+		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(out); err != nil {
-		log.Printf("search: write response: %v", err)
-	}
+	reply(w, p)
 }
 
 // replayed lists the phone messages a remote that connects later still needs: they describe the phone as it is
