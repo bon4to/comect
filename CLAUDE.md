@@ -24,6 +24,7 @@ The code is the source of truth; these are the two ends to keep in sync.
 - IDs travel as strings: a `persistentID` is a UInt64 and does not fit a JavaScript number.
 - Every HTTP route passes through `auth` in `newServer` (`Authorization: Bearer` header, or `?token=` for browser WebSockets).
 - Without `CONNECT_TOKEN` the server generates a token, keeps it in `<user config dir>/comect/token`, and prints pairing links on every start. A pairing link carries the token in the fragment (`/#token=`), which browsers never send to a server; `/api/pair` returns it with a QR code, behind `auth`.
+- The remote keeps its page in the fragment too (`#/search/artist/<id>`, `web/src/lib/route.ts`), so a reload stays on it. It reads a pairing token first, then replaces the fragment with the page, so the token never stays in the address bar.
 
 ## Gotchas
 

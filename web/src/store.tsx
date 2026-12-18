@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { artwork, playlistArt, seedOf, starTile } from './lib/art'
 import { image } from './lib/image'
 import { join, type Paged } from './lib/paged'
+import { hashOf, routeOf } from './lib/route'
 
 // The protocol, kept in step with ios/Connect/Bridge.swift and server/main.go:
 // - to the phone: {"cmd": ...}, sent through `send` below and handled in Bridge.handle;
@@ -228,8 +229,12 @@ function useStore() {
   const [queue, setQueue] = useState<Song[]>([])
   /** What the Music app plays from, when Comect started it: Go to Playlist and the panel's title. */
   const [context, setContext] = useState<(Collection & { name: string }) | null>(null)
-  const [route, setRoute] = useState<Route>({ view: 'search' })
+  const [route, setRoute] = useState<Route>(() => routeOf(location.hash))
   const [history, setHistory] = useState<Route[]>([])
+  // the page lives in the URL, so a reload stays on it; replaced, not pushed, as Back is the toolbar's
+  useEffect(() => {
+    window.history.replaceState(null, '', hashOf(route))
+  }, [route])
   const [query, setQuery] = useState('')
   /** The last answer from /api/search, and the query it answers. */
   const [found, setFound] = useState<{ q: string } & Found>({ q: '', ...none })
