@@ -1,0 +1,9 @@
+version: "2"
+linters:
+  settings:
+    errcheck:
+      # closing a finished response body or a WebSocket that is already going away has no useful error
+      exclude-functions:
+        - (io.Closer).Close
+        - (*github.com/coder/websocket.Conn).Close
+        - (*github.com/coder/websocket.Conn).CloseNow
