@@ -195,7 +195,7 @@ function DesktopShell() {
       <Sidebar aria-label="Comect" collapsible="none" value={selectedKey(app.route)} onValueChange={go}>
         <SidebarHeader>
           <div className="px-2 pt-2.5 pb-1">
-            <Lockup className="h-8 w-auto" />
+            <Lockup className="h-6 w-auto" />
           </div>
         </SidebarHeader>
         <SidebarContent>
