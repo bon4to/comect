@@ -1,6 +1,6 @@
 import { Button, ContextMenu, Glass, Menu, type MenuEntry } from 'glisse'
-import { AudioLines, Disc3, Ellipsis, ListEnd, ListPlus, ListStart, MicVocal, Play, Star, WifiOff } from 'lucide-react'
-import { useEffect, useState, type CSSProperties, type ReactElement, type ReactNode, type SVGProps } from 'react'
+import { Disc3, Ellipsis, ListEnd, ListPlus, ListStart, MicVocal, Play, Star, WifiOff } from 'lucide-react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode, type SVGProps } from 'react'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -32,20 +32,58 @@ export function Logo({ className }: { className?: string }) {
   )
 }
 
-/** The mark beside the name, as assets/logo.svg draws them. The c, o, e, k and t are Unbounded Bold's (SIL Open Font
- *  License) made 20% wider: straight runs through the middles of the c, o, e and t keep curves and strokes as drawn,
- *  and the k's arm and leg run shallower at their drawn weight. The m is the mark's own, at the same size as the
- *  mark's and on the same baseline, and the t's top takes the diagonal cut that ends the m's right leg. Units are the
- *  font's, 1000 to the em. */
-export function Lockup({ className }: { className?: string }) {
+/** A column's width that the user drags, kept between visits. */
+export function useWidth(key: string, initial: number, min: number, max: number) {
+  const clamp = (w: number) => Math.round(Math.min(max, Math.max(min, w)))
+  const [width, setWidth] = useState(() => clamp(Number(localStorage.getItem(key)) || initial))
+  const set = (w: number) => {
+    setWidth(clamp(w))
+    localStorage.setItem(key, String(clamp(w)))
+  }
+  return { width, set, min, max }
+}
+
+/** The grip along a column's edge: drag it, or focus it and press the arrow keys, to set the column's width. */
+export function Resizer({ label, edge, size, onResizing }: {
+  label: string
+  /** The column's edge it sits on: `end` for a column on the left, `start` for one on the right. */
+  edge: 'start' | 'end'
+  size: ReturnType<typeof useWidth>
+  onResizing?: (resizing: boolean) => void
+}) {
+  const from = useRef<{ x: number; width: number } | null>(null)
+  const away = edge === 'end' ? 1 : -1 // dragging away from the column widens it
+  const done = () => {
+    from.current = null
+    onResizing?.(false)
+  }
   return (
-    <svg viewBox="0 -1145 8271 1612" className={className} role="img" aria-label="Comekt">
-      <g fill="currentColor">
-        <g transform="translate(-589.3 -1868.6) scale(8.6910)">{mark}</g>
-        <path d="M3547 -241Q3539 -164 3491 -106Q3443 -48 3367 -16Q3290 16 3195 16L3054 16Q3054 16 3054 16Q2949 16 2869 -22Q2789 -60 2744 -128Q2699 -196 2699 -285Q2699 -375 2744 -443Q2789 -511 2869 -550Q2949 -588 3054 -588Q3054 -588 3054 -588L3195 -588Q3290 -588 3367 -556Q3443 -523 3491 -466Q3539 -408 3547 -330L3344 -330Q3333 -381 3293 -408Q3253 -436 3195 -436L3054 -436Q3054 -436 3054 -436Q3009 -436 2975 -418Q2942 -401 2923 -368Q2905 -334 2905 -285Q2905 -237 2923 -204Q2942 -170 2975 -152Q3009 -135 3054 -135Q3054 -135 3054 -135L3195 -135Q3253 -135 3294 -164Q3334 -193 3344 -241L3547 -241ZM3968 16Q3968 16 3968 16Q3858 16 3776 -22Q3694 -59 3648 -128Q3602 -196 3602 -285Q3602 -376 3648 -444Q3694 -512 3776 -550Q3858 -588 3968 -588Q3968 -588 3968 -588L4115 -588Q4224 -588 4306 -550Q4389 -512 4435 -444Q4481 -376 4481 -285Q4481 -196 4435 -128Q4389 -59 4306 -22Q4224 16 4115 16ZM3968 -135Q3968 -135 3968 -135L4115 -135Q4165 -135 4200 -153Q4236 -171 4255 -205Q4274 -239 4274 -285Q4274 -333 4255 -366Q4236 -400 4200 -418Q4165 -436 4115 -436L3968 -436Q3968 -436 3968 -436Q3918 -436 3882 -418Q3846 -400 3827 -366Q3808 -333 3808 -286Q3808 -239 3827 -205Q3846 -171 3882 -153Q3918 -135 3968 -135ZM6356 16Q6353 16 6349 16L6215 16Q6115 15 6036 -22Q5955 -60 5908 -128Q5861 -197 5861 -288Q5861 -377 5906 -444Q5951 -512 6029 -550Q6108 -588 6207 -588Q6211 -588 6215 -588L6349 -588Q6447 -586 6517 -544Q6589 -499 6629 -418Q6668 -337 6668 -227L6349 -227L6215 -227L6026 -227L6026 -350L6215 -350L6349 -350L6553 -350L6486 -307Q6482 -351 6464 -382Q6446 -412 6417 -428Q6388 -443 6349 -444L6215 -444Q6213 -444 6212 -444Q6167 -444 6135 -426Q6103 -408 6085 -376Q6067 -345 6067 -303Q6067 -249 6091 -212Q6116 -174 6163 -154Q6186 -144 6215 -139L6349 -139Q6379 -134 6414 -134Q6477 -134 6540 -150Q6602 -167 6653 -197L6653 -67Q6594 -27 6519 -6Q6443 16 6356 16ZM6960 -163L6955 -182L7337 -571L7571 -571L6975 0L6755 0L6755 -770L6960 -770ZM7149 -279L7302 -387L7589 0L7346 0ZM7587 -420L7587 -509L7703 -556L7703 -598L7907 -725L7907 -571L8027 -571L8141 -571L8261 -571L8261 -420L8141 -420L8027 -420L7907 -420L7907 -252Q7907 -190 7932 -165Q7957 -140 8023 -140Q8025 -140 8027 -140L8141 -140Q8181 -140 8212 -148Q8244 -155 8271 -167L8271 -13Q8241 -2 8192 7Q8167 12 8141 14L8027 14Q8003 16 7977 16Q7882 16 7822 -13Q7761 -42 7732 -96Q7703 -151 7703 -224L7703 -420L7587 -420Z" />
-        <path transform="translate(3527.1 -1868.6) scale(8.6910)" d={mPath} />
-      </g>
-    </svg>
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuenow={size.width}
+      aria-valuemin={size.min}
+      aria-valuemax={size.max}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId)
+        from.current = { x: e.clientX, width: size.width }
+        onResizing?.(true)
+      }}
+      onPointerMove={(e) => from.current && size.set(from.current.width + away * (e.clientX - from.current.x))}
+      onPointerUp={done}
+      onPointerCancel={done}
+      onKeyDown={(e) => {
+        const step = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0
+        if (!step) return
+        e.preventDefault()
+        size.set(size.width + away * step)
+      }}
+      className="group absolute inset-y-0 left-0 z-20 w-2 cursor-col-resize touch-none outline-none"
+    >
+      <div className="h-full w-px transition-colors group-hover:bg-foreground/20 group-focus-visible:bg-ring group-active:bg-foreground/30" />
+    </div>
   )
 }
 
@@ -159,12 +197,14 @@ export function PageTitle({ title, sub, children }: { title: string; sub?: strin
   )
 }
 
-/** A page with nothing to show: a large, thin icon over one line, as the Music app draws its empty views. */
+/** A page with nothing to show: one line, led by an icon at the text's size. */
 export function Empty({ icon, children }: { icon: ReactElement; children: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-3 py-16 text-center text-sm text-muted-foreground [&>svg]:size-10 [&>svg]:stroke-[1.5]">
-      {icon}
-      <p>{children}</p>
+    <div className="flex justify-center py-16">
+      <p className="flex max-w-prose items-start gap-2 text-sm text-muted-foreground [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0">
+        {icon}
+        <span>{children}</span>
+      </p>
     </div>
   )
 }
@@ -376,6 +416,18 @@ function RowActions({ song }: { song: Song }) {
   )
 }
 
+/** The bars beside the song playing, as in the Music app: they move while it plays and rest while it's paused. */
+function Meter({ playing }: { playing: boolean }) {
+  const bars = ['h-[3px]', 'h-[6px] [animation-delay:-310ms]', 'h-[10px] [animation-delay:-470ms]', 'h-[6px] [animation-delay:-310ms]', 'h-[3px]']
+  return (
+    <span aria-hidden className="flex h-4 items-center gap-[2px]">
+      {bars.map((bar, i) => (
+        <i key={i} className={cn('w-[2px] rounded-full bg-current', bar, playing && 'motion-safe:animate-meter')} />
+      ))}
+    </span>
+  )
+}
+
 function SongRow({ song, from, mode, phone }: { song: Song; from?: Collected; mode: Mode; phone: boolean }) {
   const app = useApp()
   const [hot, setHot] = useState(false)
@@ -437,14 +489,14 @@ function SongRow({ song, from, mode, phone }: { song: Song; from?: Collected; mo
               onClick={play}
               className={cn('grid h-8 w-full place-items-center text-[13px] tabular-nums text-muted-foreground', now && 'text-brand')}
             >
-              {now && !hot ? <AudioLines className="size-4" aria-hidden /> : hot ? <Play className="size-3.5 text-foreground" fill="currentColor" aria-hidden /> : song.track || ''}
+              {now && !hot ? <Meter playing={!!app.playing?.playing} /> : hot ? <Play className="size-3.5 text-foreground" fill="currentColor" aria-hidden /> : song.track || ''}
             </button>
           ) : (
             <button type="button" aria-label={`Play ${song.title}`} onClick={play} className="relative block size-9 overflow-hidden rounded-[5px]">
               {cover}
               {(hot || now) && (
                 <span className="absolute inset-0 grid place-items-center bg-black/45 text-white">
-                  {now && !hot ? <AudioLines className="size-4" aria-hidden /> : <Play className="size-3.5" fill="currentColor" aria-hidden />}
+                  {now && !hot ? <Meter playing={!!app.playing?.playing} /> : <Play className="size-3.5" fill="currentColor" aria-hidden />}
                 </span>
               )}
             </button>

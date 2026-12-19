@@ -18,19 +18,20 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
+  SidebarTrigger,
   TabBar,
   Toolbar,
   ToolbarTitle,
   type ToolbarEntry,
 } from 'glisse'
-import { Check, ChevronLeft, LayoutGrid, ListFilter, ListMusic, MicVocal, Search, Smartphone, SquareLibrary, SquareStack, SquareStar } from 'lucide-react'
+import { Check, ChevronLeft, House, LayoutGrid, ListFilter, ListMusic, MicVocal, Search, Smartphone, SquareLibrary, SquareStack, SquareStar } from 'lucide-react'
 import { createRef, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Kbd } from '@/components/ui/kbd'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { coverOf, isFavorites, StoreProvider, useApp, useMedia, type Route, type Sort, type Store, type View } from './store'
-import { Capsule, MiniPlayer, mod, NowPlayingPanel, NowPlayingSheet } from './player'
-import { Lockup, Logo } from './ui'
+import { Capsule, FullPlayer, MiniPlayer, mod, NowPlayingPanel, NowPlayingSheet } from './player'
+import { Logo, Resizer, useWidth } from './ui'
 import { libraryViews, Page, titles } from './views'
 
 const searchRef = createRef<HTMLInputElement>()
@@ -171,14 +172,18 @@ function DeviceStatus() {
   return app.link === 'offline' ? <span className="text-brand">Offline</span> : <span className="text-muted-foreground">Connecting…</span>
 }
 
-// Home and the Library's Recently Added and Songs wait for the phone to send that data (#7, #8), so the sidebar has
-// only what works today: search, artists, albums, playlists and the iPhone.
+// The Library's Recently Added and Songs wait for the phone to send that data (#8), so the sidebar has only what works
+// today: home, search, artists, albums, playlists and the iPhone.
 /** How many playlists the sidebar lists before "See More", and how many more each press shows. */
 const sidebarLists = 6
 
 function DesktopShell() {
   const app = useApp()
   const [lists, setLists] = useState(sidebarLists)
+  const [open, setOpen] = useState(true)
+  const size = useWidth('comektSidebar', 236, 180, 360)
+  const [resizing, setResizing] = useState(false)
+  const [full, setFull] = useState(false)
   const total = app.playlists?.length ?? 0
   const title = !app.route.detail && titles[app.route.view]
   const items: ToolbarEntry[] = []
@@ -191,82 +196,107 @@ function DesktopShell() {
   const go = (v: string) => (v.startsWith('playlist:') ? app.open({ kind: 'playlist', id: v.slice(9) }) : app.go({ view: v as View }))
 
   return (
-    <SidebarProvider breakpoint={601} shortcut={false} style={flat}>
-      <Sidebar aria-label="Comekt" collapsible="none" value={selectedKey(app.route)} onValueChange={go}>
-        <SidebarHeader>
-          <div className="px-2 pt-2.5 pb-1">
-            <Lockup className="h-6 w-auto" />
+    <>
+      <SidebarProvider
+        // behind the full screen player, out of reach of Tab and screen readers
+        inert={full}
+        breakpoint={601}
+        shortcut={false}
+        open={open}
+        onOpenChange={setOpen}
+        // data-resizing is Glisse's own switch that stops the sidebar's slide, so it follows the drag
+        data-resizing={resizing ? '' : undefined}
+        style={{ ...flat, '--lg-sidebar-width': `${size.width}px` } as CSSProperties}
+      >
+        {/* Glisse paints a glass rim on every side; the Music app's sidebar has only the line facing the content */}
+        <Sidebar
+          aria-label="Comekt"
+          collapsible="offcanvas"
+          value={selectedKey(app.route)}
+          onValueChange={go}
+          className="border-e bg-none shadow-none"
+        >
+          <SidebarHeader>
+            <div className="flex items-center justify-between pl-1">
+              <Logo className="size-10" />
+              <SidebarTrigger aria-label={open ? 'Hide Sidebar' : 'Show Sidebar'} />
+            </div>
+          </SidebarHeader>
+          <SidebarContent>
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <Item value="home" icon={<House />} label="Home" />
+                  <Item value="search" icon={<Search />} label="Search" />
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+            <SidebarGroup collapsible defaultOpen>
+              <SidebarGroupLabel>Library</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <Item value="artists" icon={<MicVocal />} label="Artists" />
+                  <Item value="albums" icon={<SquareStack />} label="Albums" />
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+            <SidebarGroup collapsible defaultOpen>
+              <SidebarGroupLabel>Playlists</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <Item value="playlists" icon={<LayoutGrid />} label="All Playlists" />
+                  {app.playlists?.slice(0, lists).map((p) => (
+                    <Item
+                      key={p.id}
+                      value={`playlist:${p.id}`}
+                      icon={isFavorites(p) ? <SquareStar /> : <img src={coverOf(p)} alt="" className="size-5 shrink-0 rounded-[4px]" />}
+                      label={p.name}
+                    />
+                  ))}
+                  {total > sidebarLists && (
+                    <SidebarMenuItem>
+                      <SidebarMenuButton className="text-[13px] font-medium text-brand" onClick={() => setLists(lists < total ? lists + sidebarLists : sidebarLists)}>
+                        {lists < total ? 'See More' : 'See Less'}
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </SidebarContent>
+          <SidebarFooter>
+            <SidebarMenu>
+              <Item value="device" icon={<Smartphone />} label="iPhone" badge={app.link !== 'connected' && <DeviceStatus />} />
+            </SidebarMenu>
+          </SidebarFooter>
+        </Sidebar>
+        <SidebarInset>
+          <div className="flex h-svh">
+            <div className="relative flex min-w-0 flex-1 flex-col">
+              {open && <Resizer label="Sidebar width" edge="end" size={size} onResizing={setResizing} />}
+              {/* --lg-sidebar-trigger-room keeps it clear of the sidebar button once the sidebar is hidden */}
+              <Toolbar aria-label="Window" className="absolute top-3 right-4 left-[calc(1rem+var(--lg-sidebar-trigger-room))] z-10" items={items} />
+              {/* Not marked data-glisse-backdrop: glass over a marked scroll view garbles rows near the top in Chrome.
+                  Chromium bends the live page here; other browsers frost it. */}
+              {/* a div: SidebarInset is the page's <main> already */}
+              <ScrollArea bar={64} foot={80} className="min-h-0 flex-1">
+                <div className="px-8 pt-1 pb-10">
+                  <Page />
+                </div>
+              </ScrollArea>
+              <Capsule onFullScreen={() => setFull(true)} />
+            </div>
+            <NowPlayingPanel />
           </div>
-        </SidebarHeader>
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <Item value="search" icon={<Search />} label="Search" />
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-          <SidebarGroup collapsible defaultOpen>
-            <SidebarGroupLabel>Library</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <Item value="artists" icon={<MicVocal />} label="Artists" />
-                <Item value="albums" icon={<SquareStack />} label="Albums" />
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-          <SidebarGroup collapsible defaultOpen>
-            <SidebarGroupLabel>Playlists</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <Item value="playlists" icon={<LayoutGrid />} label="All Playlists" />
-                {app.playlists?.slice(0, lists).map((p) => (
-                  <Item
-                    key={p.id}
-                    value={`playlist:${p.id}`}
-                    icon={isFavorites(p) ? <SquareStar /> : <img src={coverOf(p)} alt="" className="size-5 shrink-0 rounded-[4px]" />}
-                    label={p.name}
-                  />
-                ))}
-                {total > sidebarLists && (
-                  <SidebarMenuItem>
-                    <SidebarMenuButton className="text-[13px] font-medium text-brand" onClick={() => setLists(lists < total ? lists + sidebarLists : sidebarLists)}>
-                      {lists < total ? 'See More' : 'See Less'}
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </SidebarContent>
-        <SidebarFooter>
-          <SidebarMenu>
-            <Item value="device" icon={<Smartphone />} label="iPhone" badge={app.link !== 'connected' && <DeviceStatus />} />
-          </SidebarMenu>
-        </SidebarFooter>
-      </Sidebar>
-      <SidebarInset>
-        <div className="flex h-svh">
-          <div className="relative flex min-w-0 flex-1 flex-col">
-            <Toolbar aria-label="Window" className="absolute inset-x-4 top-3 z-10" items={items} />
-            {/* Not marked data-glisse-backdrop: glass over a marked scroll view garbles rows near the top in Chrome.
-                Chromium bends the live page here; other browsers frost it. */}
-            {/* a div: SidebarInset is the page's <main> already */}
-            <ScrollArea bar={64} foot={80} className="min-h-0 flex-1">
-              <div className="px-8 pt-1 pb-10">
-                <Page />
-              </div>
-            </ScrollArea>
-            <Capsule />
-          </div>
-          <NowPlayingPanel />
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+        </SidebarInset>
+      </SidebarProvider>
+      {full && <FullPlayer onClose={() => setFull(false)} />}
+    </>
   )
 }
 
 const tabs = [
+  { value: 'home', label: 'Home', icon: <House /> },
   { value: 'library', label: 'Library', icon: <SquareLibrary /> },
   { value: 'queue', label: 'Queue', icon: <ListMusic /> },
   { value: 'search', label: 'Search', icon: <Search /> },

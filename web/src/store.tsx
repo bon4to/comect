@@ -51,17 +51,20 @@ export type NowPlaying = {
   duration: number
   position: number
   playing: boolean
+  /** The iPhone's volume, 0 to 1. Missing from older iPhone apps. */
+  volume?: number
   artwork: string
   favorite?: boolean | null
   /** The song's Apple Music store ID, '' when it has none (a song not from Apple Music). Missing from older iPhone apps. */
   storeId?: string
-  /** Set when the song is in the library: a streamed one has no album or artist page. `itemId` is its persistentID. */
+  /** Set when the song is in the library. `itemId` is its persistentID. Without it, `albumId` and `artistId` are the
+   *  catalog's store IDs, which a newer iPhone app looks up. */
   itemId?: string
   albumId?: string
   artistId?: string
 }
 
-export type View = 'search' | 'playlists' | 'albums' | 'artists' | 'queue' | 'device'
+export type View = 'home' | 'search' | 'playlists' | 'albums' | 'artists' | 'queue' | 'device'
 /** A page: a view, or with `detail` set, one playlist, album or artist in it. Under Search that is a catalog album or artist. */
 export type Route = { view: View; detail?: Collection }
 /** Where each kind of collection lives in the sidebar. */
@@ -120,15 +123,18 @@ function send(cmd: string, args: Record<string, unknown> = {}) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ cmd, ...args }))
 }
 
-/** Playlist IDs most recently added to, newest first; menus offer these before the rest. */
-function savedRecentLists(): string[] {
+/** A list of strings kept in localStorage, newest first: playlists added to, and searches. */
+function savedList(name: 'recentPlaylists' | 'recentSearches'): string[] {
   try {
-    const ids: unknown = JSON.parse(localStorage.getItem('recentPlaylists') ?? '[]')
+    const ids: unknown = JSON.parse(localStorage.getItem(name) ?? '[]')
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
   } catch {
     return []
   }
 }
+
+/** How many searches Search lists before a query. */
+const keptSearches = 10
 
 /** How many playlists a menu lists before "More Playlists…". */
 const menuLists = 5
@@ -214,7 +220,11 @@ function useStore() {
   const [tokenRejected, setTokenRejected] = useState(false)
   /** The song whose "More Playlists…" picker is open. */
   const [picking, setPicking] = useState<Song | null>(null)
-  const [recentLists, setRecentLists] = useState<string[]>(savedRecentLists)
+  /** Playlist IDs most recently added to; menus offer these before the rest. */
+  const [recentLists, setRecentLists] = useState(() => savedList('recentPlaylists'))
+  /** Searches that found something, newest first. */
+  const [searches, setSearches] = useState(() => savedList('recentSearches'))
+  useEffect(() => localStorage.setItem('recentSearches', JSON.stringify(searches)), [searches])
   const [attempt, setAttempt] = useState(0)
   const [server, setServer] = useState<'connecting' | 'open' | 'closed'>('connecting')
   const [phone, setPhone] = useState<boolean | null>(null)
@@ -345,6 +355,9 @@ function useStore() {
         toast.error('Search failed', { description: e instanceof Error ? e.message : String(e) })
       }
       setFound({ q: term, ...f })
+      // typing on past a pause found "radio" before "radiohead": the longer search replaces the one it starts with
+      if (f.songs.length || f.artists.length || f.albums.length)
+        setSearches((old) => [term, ...old.filter((o) => !term.toLowerCase().startsWith(o.toLowerCase()))].slice(0, keptSearches))
       setSeen((m) => new Map([...m, ...f.songs.map((s) => [key(s), s] as const)]))
     }, 300)
     return () => {
@@ -376,7 +389,7 @@ function useStore() {
   const known: Song | undefined = playing?.itemId
     ? { ...named!, id: playing.itemId, library: true, artwork: '', albumId: playing.albumId, artistId: playing.artistId }
     : playing?.storeId
-      ? { ...match, ...named!, id: playing.storeId, artwork: match?.artwork ?? '' }
+      ? { albumId: playing.albumId, artistId: playing.artistId, ...match, ...named!, id: playing.storeId, artwork: match?.artwork ?? '' }
       : match
   // null hides the star: nothing plays, or the iPhone app predates it
   const favorite = now.favorite == null ? null : (favoritePending ?? now.favorite)
@@ -410,8 +423,9 @@ function useStore() {
     stateAt,
     /** The song playing as a listed song, when the phone or a search names it: it takes a listed song's actions. */
     known,
-    /** The playing song's cover: the phone's, else iTunes', else a drawn one. */
-    art: image(now.artwork) || image(known?.artwork && sized(known.artwork, 600)) || artwork(seedOf(now.album || now.title)),
+    /** The playing song's cover: the phone's, else iTunes', else a drawn one. '' while the phone looks an Apple Music
+     *  song's up in the catalog, which it does for any it has no cover for. */
+    art: image(now.artwork) || image(known?.artwork && sized(known.artwork, 600)) || (now.storeId ? '' : artwork(seedOf(now.album || now.title))),
     /** Shown optimistically from a click until the phone confirms; null hides the star. */
     favorite,
     isCurrent: (s: Song) => !!playing && same(s, playing),
@@ -434,6 +448,8 @@ function useStore() {
     },
     query,
     setQuery,
+    searches,
+    clearSearches: () => setSearches([]),
     /**
      * The catalog's answer to the search, and the query (`q`) it answers. While a newer query waits for its answer,
      * this is still the last one, so the page never flashes empty.
@@ -451,6 +467,7 @@ function useStore() {
     toggle: () => live() && send(now.playing ? 'pause' : 'play'),
     next: () => live() && send('next'),
     previous: () => live() && send('previous'),
+    setVolume: (value: number) => live() && send('volume', { value }),
     seek: (position: number) => {
       if (!live()) return
       send('seek', { position })

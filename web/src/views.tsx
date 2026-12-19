@@ -1,5 +1,5 @@
 import { Button, SegmentedControl, type MenuEntry } from 'glisse'
-import { ArrowDown, CircleAlert, ListEnd, ListMusic, MicVocal, Play, Search, SearchX, Shuffle, SquareStack, Star } from 'lucide-react'
+import { ArrowDown, CircleAlert, House, ListEnd, ListMusic, MicVocal, Play, Search, SearchX, Shuffle, SquareStack, Star } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -26,6 +26,7 @@ export function Page() {
   const app = useApp()
   const d = app.route.detail
   const views: Record<View, ReactNode> = {
+    home: <Home />,
     search: <SearchView />,
     playlists: <PlaylistGrid />,
     albums: <AlbumGrid />,
@@ -113,25 +114,33 @@ function SearchSkeleton({ label = 'Searching' }: { label?: string }) {
   )
 }
 
-/** How many tiles a Browse shelf shows before its See All. */
+/** How many tiles a Home shelf shows before its See All. */
 const shelfMax = 12
 
-/** Search before a query. The Music app offers categories to browse there; Comekt offers the iPhone's library. */
-function Browse() {
+/** The Music app's Home recommends from the Apple Music API, which needs the paid program (#7); Comekt's shows the
+ *  iPhone's library. */
+function Home() {
   const app = useApp()
   useRequest(!app.albums, 'albums')
   useRequest(!app.artists, 'artists')
   const lists = app.playlists ?? []
   const albums = app.albums?.items ?? []
   const artists = app.artists?.items ?? []
+  const title = <PageTitle title="Home" />
   if (!lists.length && !albums.length && !artists.length)
-    return app.link === 'offline' ? (
-      <Empty icon={<Search />}>Search the catalog for artists, albums and songs. Your library shows here once the iPhone connects.</Empty>
-    ) : (
-      <SearchSkeleton label="Loading your library" />
+    return (
+      <>
+        {title}
+        {app.link === 'offline' ? (
+          <Empty icon={<House />}>Your library shows here once the iPhone connects.</Empty>
+        ) : (
+          <SearchSkeleton label="Loading your library" />
+        )}
+      </>
     )
   return (
     <div>
+      {title}
       {lists.length > 0 && (
         <Shelf title="Playlists" onMore={() => app.go({ view: 'playlists' })}>
           {lists.slice(0, shelfMax).map((p) => {
@@ -158,6 +167,36 @@ function Browse() {
         </Shelf>
       )}
     </div>
+  )
+}
+
+/** Search before a query: the searches that found something, newest first. */
+function Recent() {
+  const app = useApp()
+  if (!app.searches.length) return <Empty icon={<Search />}>Search the catalog for artists, albums and songs.</Empty>
+  return (
+    <section>
+      <div className="mb-1 flex items-baseline justify-between gap-4">
+        <h2 className="text-[17px] font-bold">Recently Searched</h2>
+        <button type="button" onClick={app.clearSearches} className="text-[13px] font-medium text-brand hover:underline">
+          Clear
+        </button>
+      </div>
+      <ul>
+        {app.searches.map((q) => (
+          <li key={q} className="border-b border-border/70 last:border-0">
+            <button
+              type="button"
+              onClick={() => app.setQuery(q)}
+              className="-mx-2 flex h-11 w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 text-start text-[15px] hover:bg-foreground/[0.055] focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="truncate">{q}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -196,7 +235,7 @@ function SearchView() {
         sub={q.length < minSearch ? undefined : app.searching ? `Searching the catalog for “${q}”…` : `Results for “${found.q}” in the catalog`}
       />
       {q.length < minSearch ? (
-        <Browse />
+        <Recent />
       ) : app.searching ? (
         <SearchSkeleton />
       ) : r.order.length ? (
@@ -661,7 +700,7 @@ function QueueView() {
       <h2 className="mb-2 text-[13px] font-semibold text-muted-foreground">Now Playing</h2>
       {c ? (
         <div className="flex items-center gap-4 rounded-xl bg-foreground/[0.045] p-3">
-          <img src={app.art} alt="" className="size-14 rounded-md shadow-md" />
+          {app.art ? <img src={app.art} alt="" className="size-14 rounded-md shadow-md" /> : <span className="block size-14 animate-pulse rounded-md bg-muted" />}
           <div className="min-w-0 flex-1">
             <div className="truncate text-[15px] font-semibold">{c.title}</div>
             <div className="truncate text-[13px] text-muted-foreground">{[c.artist, c.album].filter(Boolean).join(' — ')}</div>
@@ -688,7 +727,7 @@ function QueueView() {
           ))}
         </ol>
       ) : (
-        <Empty icon={<ListEnd />}>Nothing queued from Comekt yet. Use Play Next or Play Later on a song.</Empty>
+        <Empty icon={<ListEnd />}>Nothing queued from Comekt yet.</Empty>
       )}
       <p className="mt-4 px-2 text-xs text-muted-foreground">
         Songs queued in the Music app itself aren’t shown: iOS doesn’t share its Up Next list. Play Later adds after what the Music app already has queued.
@@ -766,8 +805,14 @@ function PhoneMock() {
       <div className="relative flex size-full flex-col items-center overflow-hidden rounded-[22px] bg-[#161617] px-3 pt-9 text-white">
         {c ? (
           <>
-            <img src={app.art} alt="" className="absolute inset-0 size-full scale-150 object-cover opacity-60 blur-2xl" />
-            <img src={app.art} alt="" className="relative aspect-square w-full rounded-md object-cover shadow-[0_6px_16px_rgb(0_0_0/0.4)]" />
+            {app.art ? (
+              <>
+                <img src={app.art} alt="" className="absolute inset-0 size-full scale-150 object-cover opacity-60 blur-2xl" />
+                <img src={app.art} alt="" className="relative aspect-square w-full rounded-md object-cover shadow-[0_6px_16px_rgb(0_0_0/0.4)]" />
+              </>
+            ) : (
+              <span className="relative block aspect-square w-full animate-pulse rounded-md bg-white/10" />
+            )}
             <span className="relative mt-3 w-full truncate text-[9px] font-semibold">{c.title}</span>
             <span className="relative w-full truncate text-[9px] text-white/60">{c.artist}</span>
           </>
