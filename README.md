@@ -51,9 +51,11 @@ drives Music.app          relay + web remote         remote
 ### iPhone app
 
 1. `brew install xcodegen`, then `cd ios && xcodegen generate` and open `Comekt.xcodeproj`.
-2. Target **Connect** → Signing & Capabilities: pick your team and set your own bundle ID.
+2. Target **Comekt** → Signing & Capabilities: pick your team and set your own bundle ID.
 3. Run it on your iPhone and allow Apple Music access.
-4. Tap **Scan QR code** and scan the code from the server. Or type the server URL (`http://<server-ip>:8080`) and token, and tap Connect.
+4. Tap **Scan QR code** and scan the code from the server. Or tap **Enter address and token**, type the server URL (`http://<server-ip>:8080`) and token, and tap Done.
+
+Once paired, the app shows what the Music app plays. Tap **Open in Music** to switch to it.
 
 With a free Apple ID the app stops opening after 7 days. Run it from Xcode again to renew it.
 

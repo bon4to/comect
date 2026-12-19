@@ -1,6 +1,47 @@
 import SwiftUI
 import VisionKit
 
+/// The camera, with a square to aim at the code, the rest dimmed, and a button to close it.
+struct ScannerScreen: View {
+    let close: () -> Void
+    let onScan: (String) -> Void
+    private let side: CGFloat = 260
+
+    var body: some View {
+        ZStack {
+            QRScanner(onScan: onScan)
+            Color.black.opacity(0.6)
+                .mask {
+                    Rectangle().overlay {
+                        RoundedRectangle(cornerRadius: 28).frame(width: side, height: side).blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
+                }
+                .allowsHitTesting(false)
+            RoundedRectangle(cornerRadius: 28).strokeBorder(.white, lineWidth: 3)
+                .frame(width: side, height: side)
+                .overlay(alignment: .top) {
+                    Text("Point the camera at the QR code on your computer")
+                        .font(.title2.bold()).multilineTextAlignment(.center)
+                        .frame(width: side + 40)
+                        .alignmentGuide(.top) { $0[.bottom] + 32 } // above the square
+                }
+                .allowsHitTesting(false)
+        }
+        .ignoresSafeArea()
+        .overlay(alignment: .topTrailing) {
+            Button(action: close) {
+                Image(systemName: "xmark").font(.title3.weight(.semibold)).frame(width: 44, height: 44).glassCircle()
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+            .padding(16)
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
 /// Camera view that reports the first QR code it reads.
 struct QRScanner: UIViewControllerRepresentable {
     let onScan: (String) -> Void
