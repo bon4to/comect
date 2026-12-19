@@ -10,6 +10,8 @@
 		0D78C7D931D1DC8F2DA32DF3 /* QRScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4082936BE7D08FFA3AB5DA4E /* QRScanner.swift */; };
 		23B3AC14844F891014928EFA /* Favorites.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C2B06CDCEF2D59804843412 /* Favorites.swift */; };
 		2F69E94A06169CE1E99FA6DF /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4BCC57D2207D4B29D48791 /* Library.swift */; };
+		6009E571479950D03CE42AF0 /* NowPlayingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2101704E8DF6D3FE3553938 /* NowPlayingView.swift */; };
+		7389D4510BD4B1A2B4950716 /* AboutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F15CBE553A7646214B5B393F /* AboutSheet.swift */; };
 		B1373476570C10117849F90D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 810C5E04A89E9112BCBCA8A0 /* Assets.xcassets */; };
 		C2DCB07DE2F60C81FBDA2997 /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C8B8D19D9CCFB7A54C3E6D3 /* Bridge.swift */; };
 		EE08BD850799D515578A9A2A /* ComektApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E8EFBC09462B0AF48B795C5 /* ComektApp.swift */; };
@@ -23,7 +25,9 @@
 		810C5E04A89E9112BCBCA8A0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9A761119B837EC91A56496D3 /* Comekt.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Comekt.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9B4BCC57D2207D4B29D48791 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		B2101704E8DF6D3FE3553938 /* NowPlayingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingView.swift; sourceTree = "<group>"; };
 		B536DAEACA8DC153E4038422 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		F15CBE553A7646214B5B393F /* AboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -46,12 +50,14 @@
 		D84181D58B60E2668BC1E0E1 /* Comekt */ = {
 			isa = PBXGroup;
 			children = (
+				F15CBE553A7646214B5B393F /* AboutSheet.swift */,
 				810C5E04A89E9112BCBCA8A0 /* Assets.xcassets */,
 				3C8B8D19D9CCFB7A54C3E6D3 /* Bridge.swift */,
 				1E8EFBC09462B0AF48B795C5 /* ComektApp.swift */,
 				6C2B06CDCEF2D59804843412 /* Favorites.swift */,
 				B536DAEACA8DC153E4038422 /* Info.plist */,
 				9B4BCC57D2207D4B29D48791 /* Library.swift */,
+				B2101704E8DF6D3FE3553938 /* NowPlayingView.swift */,
 				4082936BE7D08FFA3AB5DA4E /* QRScanner.swift */,
 			);
 			path = Comekt;
@@ -128,10 +134,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7389D4510BD4B1A2B4950716 /* AboutSheet.swift in Sources */,
 				C2DCB07DE2F60C81FBDA2997 /* Bridge.swift in Sources */,
 				EE08BD850799D515578A9A2A /* ComektApp.swift in Sources */,
 				23B3AC14844F891014928EFA /* Favorites.swift in Sources */,
 				2F69E94A06169CE1E99FA6DF /* Library.swift in Sources */,
+				6009E571479950D03CE42AF0 /* NowPlayingView.swift in Sources */,
 				0D78C7D931D1DC8F2DA32DF3 /* QRScanner.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

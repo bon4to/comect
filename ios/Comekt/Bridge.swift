@@ -2,20 +2,37 @@ import AVFoundation
 @preconcurrency import MediaPlayer
 import UIKit
 
+/// The song the Music app plays, as this app's own screen shows it.
+struct NowPlaying {
+    let title, artist, album: String
+    let artwork: UIImage?
+    let tint: UIColor? // the artwork's average colour, for the backdrop
+}
+
 /// Connects to the self-hosted server and drives the Music app on its behalf.
 @MainActor
 final class Bridge: ObservableObject {
-    @Published var status = "Disconnected"
     @Published private(set) var running = false
+    @Published private(set) var connected = false
+    @Published var problem: String? // why the bridge isn't connected, in words for the user; nil when nothing is wrong
+    @Published private(set) var song: NowPlaying?
 
     private let player = MPMusicPlayerController.systemMusicPlayer
     private let engine = AVAudioEngine()
     private var request: URLRequest?
     private var socket: URLSessionWebSocketTask?
     private var pingTimer: Timer?
-    private var artworkItemID: MPMediaEntityPersistentID = 0
-    private var artwork = "" // data URL of the current song's artwork, built once per song
+    // which song the cover and IDs below belong to; a streamed song's persistentID alone doesn't always change with it
+    private var songKey = ""
+    private var cover: UIImage? // the current song's artwork, found once per song
+    private var tint: UIColor?
+    private var artwork = "" // the same artwork as a data URL, for the remotes
     private var libraryIDs: [String: String] = [:] // the current song's album and artist, if it is in the library
+    private var catalogIDs: [String: String] = [:] // else its album and artist in the catalog, as store IDs
+    // shortcut: iOS has no API that sets the system volume; this view's own slider does (issue #18). If an update breaks
+    // it, try the deprecated MPMusicPlayerController.volume.
+    private let volumeView = MPVolumeView(frame: .zero)
+    private var volumeWatch: NSKeyValueObservation?
 
     init() {
         player.beginGeneratingPlaybackNotifications()
@@ -32,13 +49,17 @@ final class Bridge: ObservableObject {
             guard type == AVAudioSession.InterruptionType.ended.rawValue else { return }
             MainActor.assumeIsolated { self?.startSilence() }
         }
+        // the phone's volume buttons move the remotes' sliders too
+        volumeWatch = AVAudioSession.sharedInstance().observe(\.outputVolume) { [weak self] _, _ in
+            Task { @MainActor in self?.sendState() }
+        }
         setUpSilence()
     }
 
     func start(server: String, token: String) {
         guard var comps = URLComponents(string: server.trimmingCharacters(in: .whitespaces)),
               let scheme = comps.scheme, comps.host != nil else {
-            status = "Enter a server URL like http://192.168.1.10:8080"
+            problem = "Enter a server URL like http://192.168.1.10:8080"
             return
         }
         comps.scheme = scheme == "https" || scheme == "wss" ? "wss" : "ws"
@@ -50,7 +71,7 @@ final class Bridge: ObservableObject {
         MPMediaLibrary.requestAuthorization { auth in
             Task { @MainActor in
                 guard auth == .authorized else {
-                    self.status = "Allow Media & Apple Music access in Settings"
+                    self.problem = "Allow Media & Apple Music access in Settings"
                     return
                 }
                 self.request = req
@@ -67,7 +88,8 @@ final class Bridge: ObservableObject {
         socket?.cancel(with: .normalClosure, reason: nil)
         socket = nil
         engine.pause()
-        status = "Disconnected"
+        connected = false
+        problem = nil
     }
 
     // MARK: - Connection
@@ -77,7 +99,7 @@ final class Bridge: ObservableObject {
         let task = URLSession.shared.webSocketTask(with: request)
         socket = task
         task.resume()
-        status = "Connecting…"
+        connected = false
         receive(task)
         sendState()
         sendPlaylists()
@@ -93,7 +115,10 @@ final class Bridge: ObservableObject {
         task.sendPing { [weak self] error in
             Task { @MainActor in
                 guard let self, task === self.socket else { return }
-                if error == nil { self.status = "Connected" }
+                if error == nil {
+                    self.connected = true
+                    self.problem = nil
+                }
             }
         }
     }
@@ -110,7 +135,8 @@ final class Bridge: ObservableObject {
                     self.receive(task)
                 case .failure(let error):
                     self.socket = nil
-                    self.status = "Reconnecting: \(error.localizedDescription)"
+                    self.connected = false
+                    self.problem = "\(error.localizedDescription) Trying again in 3 seconds."
                     try? await Task.sleep(for: .seconds(3))
                     if self.socket == nil { self.connect() }
                 }
@@ -141,6 +167,9 @@ final class Bridge: ObservableObject {
             // match the Music app: restart the song unless it just began
             if player.currentPlaybackTime > 3 { player.skipToBeginning() } else { player.skipToPreviousItem() }
         case "seek": player.currentPlaybackTime = msg["position"] as? Double ?? 0
+        case "volume":
+            let slider = volumeView.subviews.lazy.compactMap { $0 as? UISlider }.first
+            slider?.setValue(Float(max(0, min(1, msg["value"] as? Double ?? 0))), animated: false)
         case "playNow":
             player.setQueue(with: [id])
             player.play()
@@ -158,11 +187,20 @@ final class Bridge: ObservableObject {
             guard let list = Library.collection(msg["kind"] as? String, id) else { return sendError("Not in the library") }
             // as in the Music app, Play turns shuffle off and Shuffle turns it on
             player.shuffleMode = msg["shuffle"] as? Bool == true ? .songs : .off
-            player.setQueue(with: list)
-            if let from = msg["from"] as? String, let start = list.items.first(where: { String($0.persistentID) == from }) {
-                player.nowPlayingItem = start
+            let queue = MPMusicPlayerMediaItemQueueDescriptor(itemCollection: list)
+            // the start goes in the queue: setting nowPlayingItem after setQueue races the Music app taking the queue
+            if let from = msg["from"] as? String {
+                queue.startItem = list.items.first { String($0.persistentID) == from }
             }
-            player.play()
+            player.setQueue(with: queue)
+            // the Music app takes a queue asynchronously; play() before it has the whole one played only its first song
+            player.prepareToPlay { error in
+                Task { @MainActor in
+                    if let error { self.sendError("Couldn’t queue it: \(error.localizedDescription)") }
+                    self.player.play()
+                    self.sendState()
+                }
+            }
         // Library lists and artwork answer the remote that asked; they change nothing, so no state follows.
         case "albums": return sendPages("albums", Library.albums())
         case "artists": return sendPages("artists", Library.artists())
@@ -228,15 +266,22 @@ final class Bridge: ObservableObject {
 
     // MARK: - State
 
-    private func sendState() {
+    /// Sends the Music app's state to the remotes, and shows it on this app's own screen.
+    func sendState() {
         let item = player.nowPlayingItem
-        if let item, item.persistentID != artworkItemID {
-            artworkItemID = item.persistentID
-            // shortcut: streamed songs often have no artwork here; look it up by playbackStoreID if that bothers you
-            let image = item.artwork?.image(at: CGSize(width: 300, height: 300))
-            artwork = image?.jpegData(compressionQuality: 0.7).map { "data:image/jpeg;base64," + $0.base64EncodedString() } ?? ""
+        if let item, key(of: item) != songKey {
+            songKey = key(of: item)
             libraryIDs = Library.ids(of: item)
+            catalogIDs = [:]
+            // a streamed song's artwork here is often missing or the song before's, and it has no album or artist to go
+            // to: the catalog has all three
+            setCover(libraryIDs.isEmpty ? nil : item.artwork?.image(at: CGSize(width: 300, height: 300)))
+            if item.playbackStoreID != "0", cover == nil || libraryIDs.isEmpty {
+                lookUp(item.playbackStoreID, of: songKey)
+            }
         }
+        song = item.map { NowPlaying(title: $0.title ?? "", artist: $0.artist ?? "", album: $0.albumTitle ?? "",
+                                     artwork: cover, tint: tint) }
         let position = player.currentPlaybackTime
         var state: [String: Any] = [
             "type": "state",
@@ -246,13 +291,50 @@ final class Bridge: ObservableObject {
             "duration": item?.playbackDuration ?? 0,
             "position": position.isFinite ? position : 0,
             "playing": player.playbackState == .playing,
+            "volume": AVAudioSession.sharedInstance().outputVolume,
             "artwork": item == nil ? "" : artwork,
             "favorite": item.map { Favorites.isFavorite($0) as Any } ?? NSNull(),
             // the Apple Music ID that playlists take; a song not from Apple Music has "0"
             "storeId": item.map { $0.playbackStoreID == "0" ? "" : $0.playbackStoreID } ?? "",
         ]
-        if item != nil { state.merge(libraryIDs) { a, _ in a } } // "itemId", "albumId", "artistId": the library's IDs
+        // "itemId", "albumId" and "artistId": the library's IDs; without "itemId", the album and artist are the catalog's
+        if item != nil { state.merge(libraryIDs.isEmpty ? catalogIDs : libraryIDs) { a, _ in a } }
         send(state)
+    }
+
+    private func key(of item: MPMediaItem) -> String {
+        [String(item.persistentID), item.playbackStoreID, item.title ?? "", item.artist ?? ""].joined(separator: "|")
+    }
+
+    private func setCover(_ image: UIImage?) {
+        cover = image
+        tint = image?.averageColor
+        artwork = image?.jpegData(compressionQuality: 0.7).map { "data:image/jpeg;base64," + $0.base64EncodedString() } ?? ""
+    }
+
+    /// Finds a song's artwork, album and artist in the catalog, the public iTunes Search API, by its store ID.
+    private func lookUp(_ storeID: String, of key: String) {
+        var lookup = URLComponents(string: "https://itunes.apple.com/lookup")!
+        // shortcut: assumes the Apple Music storefront is the phone's region; send the server's COMEKT_COUNTRY if they differ
+        lookup.queryItems = [URLQueryItem(name: "id", value: storeID),
+                             URLQueryItem(name: "country", value: Locale.current.region?.identifier ?? "US")]
+        let url = lookup.url!
+        Task {
+            guard let data = try? await URLSession.shared.data(from: url).0,
+                  let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let song = (answer["results"] as? [[String: Any]])?.first else { return }
+            for (name, field) in [("albumId", "collectionId"), ("artistId", "artistId")] {
+                if let id = song[field] as? Int64, key == songKey { catalogIDs[name] = String(id) }
+            }
+            if cover == nil, let small = song["artworkUrl100"] as? String,
+               // iTunes serves any size, named in the file name
+               let large = URL(string: small.replacingOccurrences(of: "100x100bb", with: "300x300bb")),
+               let image = (try? await URLSession.shared.data(from: large).0).flatMap(UIImage.init(data:)),
+               key == songKey { // the song may have changed meanwhile
+                setCover(image)
+            }
+            if key == songKey { sendState() }
+        }
     }
 
     private var playlists: [MPMediaPlaylist] {
