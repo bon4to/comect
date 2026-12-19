@@ -118,8 +118,79 @@
   }
 }
 
+/* The playing song's bars (Meter in ui.tsx). */
+@theme {
+  --animate-meter: meter 560ms ease-in-out infinite alternate;
+  @keyframes meter {
+    from { transform: scaleY(0.55); }
+    to { transform: scaleY(1.85); }
+  }
+}
+
 @utility no-scrollbar {
   scrollbar-width: none;
+}
+
+/* A small slider, as the Music app's volume: a thin rail in Glisse's colours and a little white pill. The input sets
+   --value, how far the fill goes. */
+@layer components {
+  .range {
+    --range-fill: color-mix(in srgb, currentColor 70%, transparent);
+    /* inline, it sits on the text baseline, above the middle of its row */
+    display: block;
+    height: 20px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    appearance: none;
+  }
+  .range::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(to right, var(--range-fill) var(--value), var(--lg-rail) var(--value));
+  }
+  .range::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--lg-rail);
+  }
+  .range::-moz-range-progress {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--range-fill);
+  }
+  .range::-webkit-slider-thumb {
+    width: 20px;
+    height: 14px;
+    margin-top: -5px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.3), inset 0 0 0 0.5px rgb(0 0 0 / 0.08);
+    appearance: none;
+  }
+  .range::-moz-range-thumb {
+    width: 20px;
+    height: 14px;
+    border: 0;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.3), inset 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  }
+  .range:focus-visible {
+    outline: none;
+  }
+  .range:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .range:focus-visible::-moz-range-thumb {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .range:disabled {
+    cursor: default;
+    opacity: 0.35;
+  }
 }
 
 /* Toasts: shadcn's Sonner, frosted to sit with the glass around it. */

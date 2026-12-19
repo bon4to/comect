@@ -98,7 +98,7 @@ Away from home, reach the server through [Tailscale](https://tailscale.com) rath
 ## Limitations
 
 - iOS doesn't expose the Up Next list, so the remote's queue shows only the songs it queued itself ([#9](https://github.com/bon4to/comekt/issues/9)).
-- The library has no Songs list or Home yet ([#8](https://github.com/bon4to/comekt/issues/8), [#7](https://github.com/bon4to/comekt/issues/7)). A song streamed from Apple Music and not in the library has no album or artist page.
+- The library has no Songs list yet ([#8](https://github.com/bon4to/comekt/issues/8)), and Home shows the library, not recommendations ([#7](https://github.com/bon4to/comekt/issues/7)). A song streamed from Apple Music and not in the library has no album or artist page.
 - The app plays silent audio in the background so iOS doesn't suspend it. Force-quitting the app disconnects the remote.
 - Search uses the public iTunes Search API, which misses some songs ([#1](https://github.com/bon4to/comekt/issues/1)).
 - Add-to-playlist uses a deprecated API and may only work for some playlists.

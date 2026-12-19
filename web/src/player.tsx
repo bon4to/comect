@@ -1,16 +1,70 @@
 import { Button, ContextMenu, Glass, Menu, Sheet, Slider, type MenuEntry } from 'glisse'
-import { Disc3, Ellipsis, ListMusic, MicVocal, ListPlus, MessageSquareQuote, Repeat, Shuffle, Star, Volume2, X } from 'lucide-react'
-import { useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { Disc3, Ellipsis, ListEnd, ListMusic, MicVocal, ListPlus, Maximize2, Repeat, Shuffle, Star, Volume, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type Ref, type CSSProperties } from 'react'
 import { cn } from '@/lib/utils'
+import { TooltipLayer } from '@/components/ui/tooltip'
 import { useApp, usePosition, type Store } from './store'
-import { Back, fmt, Forward, Note, PauseFill, PlayFill, playlistItems, SongCover, songMenu, Tip } from './ui'
+import { Back, Empty, fmt, Forward, Note, PauseFill, PlayFill, playlistItems, Resizer, SongCover, songMenu, Tip, useWidth } from './ui'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 export const mod = isMac ? '⌘' : 'Ctrl'
 
-// Shuffle, repeat, lyrics and volume aren't in the protocol: the iPhone app can't set or share them yet. They stay
-// in place, disabled, so the player keeps the Music app's shape.
+// Shuffle and repeat aren't in the protocol: the iPhone app can't set or share them yet. They stay in place,
+// disabled, so the player keeps the Music app's shape.
 const missing = ' (not available in Comekt)'
+
+/** Sliders neutral, as in the Music app, so red stays for actions. */
+const neutral = 'tabular-nums text-muted-foreground [--lg-fill:color-mix(in_srgb,currentColor_70%,transparent)]'
+
+/**
+ * The iPhone's volume, in the phone's 16 steps. It shows a drag, and after it the dragged level until the phone reports
+ * a new one: the phone reports every step it takes, which would pull the thumb back mid-drag. A native slider styled as
+ * the Music app's (`.range` in index.css): Glisse's has a finger-sized thumb it sizes inline, which no class can shrink.
+ */
+function VolumeSlider({ className, ref }: { className?: string; ref?: Ref<HTMLInputElement> }) {
+  const app = useApp()
+  const v = app.playing?.volume
+  const [drag, setDrag] = useState<{ value: number; from?: number; held: boolean } | null>(null)
+  const sent = useRef(0)
+  const change = (value: number) => {
+    setDrag({ value, from: v, held: true })
+    // a step at most every 100 ms while dragging; the last one goes on release
+    if (Date.now() - sent.current > 100) {
+      sent.current = Date.now()
+      app.setVolume(value)
+    }
+  }
+  const commit = () => {
+    if (!drag?.held) return
+    app.setVolume(drag.value)
+    setDrag({ ...drag, from: v, held: false })
+  }
+  const shown = drag && (drag.held || drag.from === v) ? drag.value : (v ?? 0)
+  return (
+    <input
+      ref={ref}
+      type="range"
+      aria-label="Volume"
+      className={cn('range text-muted-foreground', className)}
+      style={{ '--value': `${shown * 100}%` } as CSSProperties}
+      min={0}
+      max={1}
+      step={1 / 16}
+      value={shown}
+      disabled={app.offline || v === undefined}
+      onChange={(e) => change(Number(e.currentTarget.value))}
+      onPointerUp={commit}
+      onKeyUp={commit}
+    />
+  )
+}
+
+/** The speaker as the level stands: crossed out when silent, one wave up to half, two above. */
+function VolumeIcon({ className }: { className?: string }) {
+  const v = useApp().playing?.volume ?? 1
+  const Icon = v === 0 ? VolumeX : v < 0.5 ? Volume1 : Volume2
+  return <Icon className={className} aria-hidden />
+}
 
 /** What the player's "…" and a right-click on it offer: a listed song's menu, but Play, as it plays already. */
 const playerMenu = (app: Store): MenuEntry[] => {
@@ -45,11 +99,16 @@ function Flat(props: { label: string; keys?: string[]; onClick?: () => void; pre
   return props.disabled ? button : <Tip label={props.label} keys={props.keys}>{button}</Tip>
 }
 
-/** A hairline along the capsule's foot that seeks: click or drag it, or use the arrow keys. */
-function ProgressLine() {
+/**
+ * A hairline along the capsule's foot that seeks: click or drag it, or use the arrow keys. Pointed at, it thickens and
+ * the times show above it, as in the Music app; `onActive` hides the artwork and title they replace.
+ */
+function ProgressLine({ onActive }: { onActive: (active: boolean) => void }) {
   const app = useApp()
   const position = usePosition()
   const [drag, setDrag] = useState<number | null>(null)
+  const [hover, setHover] = useState(false)
+  const [focus, setFocus] = useState(false)
   const d = app.playing?.duration ?? 0
   const shown = drag ?? position
   const at = (e: PointerEvent<HTMLDivElement>) => {
@@ -64,44 +123,65 @@ function ProgressLine() {
     app.seek(Math.max(0, Math.min(d, position + step)))
   }
   const off = app.offline || !d
+  const active = !off && (hover || focus || drag !== null)
+  useEffect(() => {
+    onActive(active)
+    return () => onActive(false)
+  }, [active, onActive])
   return (
-    <div
-      role="slider"
-      tabIndex={off ? -1 : 0}
-      aria-label="Position"
-      aria-valuemin={0}
-      aria-valuemax={Math.floor(d)}
-      aria-valuenow={Math.floor(shown)}
-      aria-valuetext={`${fmt(shown)} of ${fmt(d)}`}
-      aria-disabled={off}
-      // the phone seeks once, where the drag ends
-      onPointerDown={(e) => {
-        if (off) return
-        e.currentTarget.setPointerCapture(e.pointerId)
-        setDrag(at(e))
-      }}
-      onPointerMove={(e) => drag !== null && setDrag(at(e))}
-      onPointerUp={(e) => {
-        if (drag === null) return
-        app.seek(at(e))
-        setDrag(null)
-      }}
-      onPointerCancel={() => setDrag(null)}
-      onKeyDown={off ? undefined : keys}
-      className="group absolute inset-x-0 bottom-0 flex h-2.5 cursor-default items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      <div className="h-[3px] w-full overflow-hidden rounded-full bg-foreground/15 transition-[height] group-hover:h-[5px]">
-        <div className="h-full rounded-full bg-foreground/60" style={{ width: `${d ? (shown / d) * 100 : 0}%` }} />
+    <>
+      <div
+        aria-hidden
+        className={cn(
+          'pointer-events-none absolute inset-0 flex items-center justify-between text-[13px] tabular-nums opacity-0 transition-opacity duration-200',
+          active && 'opacity-100',
+        )}
+      >
+        <span>{fmt(shown)}</span>
+        <span>-{fmt(d - shown)}</span>
       </div>
-    </div>
+      <div
+        role="slider"
+        tabIndex={off ? -1 : 0}
+        aria-label="Position"
+        aria-valuemin={0}
+        aria-valuemax={Math.floor(d)}
+        aria-valuenow={Math.floor(shown)}
+        aria-valuetext={`${fmt(shown)} of ${fmt(d)}`}
+        aria-disabled={off}
+        // the phone seeks once, where the drag ends
+        onPointerDown={(e) => {
+          if (off) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setDrag(at(e))
+        }}
+        onPointerMove={(e) => drag !== null && setDrag(at(e))}
+        onPointerUp={(e) => {
+          if (drag === null) return
+          app.seek(at(e))
+          setDrag(null)
+        }}
+        onPointerCancel={() => setDrag(null)}
+        onPointerEnter={() => setHover(true)}
+        onPointerLeave={() => setHover(false)}
+        onFocus={(e) => setFocus(e.currentTarget.matches(':focus-visible'))}
+        onBlur={() => setFocus(false)}
+        onKeyDown={off ? undefined : keys}
+        className="absolute inset-x-0 bottom-0 flex h-3.5 cursor-default items-end rounded-full pb-1 outline-none"
+      >
+        <div className={cn('h-[3px] w-full overflow-hidden rounded-full bg-foreground/15 transition-[height] duration-200', active && 'h-2')}>
+          <div className="h-full rounded-full bg-foreground/60" style={{ width: `${d ? (shown / d) * 100 : 0}%` }} />
+        </div>
+      </div>
+    </>
   )
 }
 
-/** The playing song's cover, or an empty tile with a note when nothing plays. */
+/** The playing song's cover, shimmering while it comes, or an empty tile with a note when nothing plays. */
 function Art({ className }: { className: string }) {
   const app = useApp()
-  // the phone's state hasn't come yet
-  if (!app.playing && app.link === 'connecting') return <span className={cn('block animate-pulse bg-muted', className)} />
+  // the phone's state, or the song's cover, hasn't come yet
+  if ((!app.playing && app.link === 'connecting') || (app.playing && !app.art)) return <span className={cn('block animate-pulse bg-muted', className)} />
   if (!app.playing)
     return (
       <span className={cn('grid place-items-center bg-foreground/10 text-muted-foreground', className)}>
@@ -112,11 +192,13 @@ function Art({ className }: { className: string }) {
 }
 
 /** The floating glass capsule centred at the foot of the window, as in the Music app on macOS Tahoe. */
-export function Capsule() {
+export function Capsule({ onFullScreen }: { onFullScreen: () => void }) {
   const app = useApp()
   const c = app.playing
   const off = app.offline
   const area = useRef<HTMLDivElement>(null)
+  const volume = useRef<HTMLInputElement>(null)
+  const [scrub, setScrub] = useState(false)
   const menu = playerMenu(app)
   // shortcut: Glisse's Menu trigger is a glass button, which would sit as a bubble on this glass. The flat "…"
   // opens the capsule's own ContextMenu at its position instead; swap for a Menu once it can take a flat trigger.
@@ -132,71 +214,86 @@ export function Capsule() {
           <Flat label={`Shuffle${missing}`} disabled>
             <Shuffle className="size-4 opacity-60" />
           </Flat>
+          {/* as in the Music app: back and forward smaller than play */}
           <Flat label="Previous" keys={[mod, '←']} disabled={off} onClick={app.previous}>
-            <Back className="size-[22px]" />
+            <Back className="size-5" />
           </Flat>
           <Flat label={c?.playing ? 'Pause' : 'Play'} keys={['Space']} disabled={off} onClick={app.toggle} className="h-10 min-w-10 rounded-[20px]">
-            {c?.playing ? <PauseFill className="size-[24px]" /> : <PlayFill className="size-[24px]" />}
+            {c?.playing ? <PauseFill className="size-7" /> : <PlayFill className="size-7" />}
           </Flat>
           <Flat label="Next" keys={[mod, '→']} disabled={off} onClick={app.next}>
-            <Forward className="size-[22px]" />
+            <Forward className="size-5" />
           </Flat>
           <Flat label={`Repeat${missing}`} disabled>
             <Repeat className="size-4 opacity-60" />
           </Flat>
         </div>
 
-        <div className="relative flex min-w-0 flex-1 items-center gap-3 self-stretch py-[9px]">
-          <button
-            type="button"
-            onClick={panel}
-            aria-label={app.panel ? 'Hide Now Playing' : 'Show Now Playing'}
-            aria-expanded={app.panel}
-            aria-controls="now-playing"
-            className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            <Art className="size-10 rounded-md shadow-sm" />
-          </button>
-          <div className="min-w-0 flex-1 leading-tight">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <button type="button" onClick={panel} tabIndex={-1} className={cn('min-w-0 truncate text-[13px] font-semibold', !c && 'text-muted-foreground')}>
-                {c ? c.title : 'Not Playing'}
-              </button>
-              {app.favorite !== null && (
+        <div className="relative flex min-w-0 flex-1 items-center self-stretch py-[9px]">
+          {/* the times take this place while the line under it is pointed at */}
+          <div className={cn('flex min-w-0 flex-1 items-center gap-3 transition-opacity duration-200', scrub && 'pointer-events-none opacity-0')}>
+            <button
+              type="button"
+              onClick={onFullScreen}
+              aria-label="Full Screen Player"
+              className="group/art relative shrink-0 overflow-hidden rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <Art className="block size-10 rounded-md shadow-sm" />
+              <span className="absolute inset-0 grid place-items-center bg-black/45 text-white opacity-0 transition-opacity group-hover/art:opacity-100 group-focus-visible/art:opacity-100">
+                <Maximize2 className="size-4" aria-hidden />
+              </span>
+            </button>
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={app.toggleFavorite}
-                  aria-label={app.favorite ? 'Undo favorite' : 'Favorite'}
-                  aria-pressed={app.favorite}
-                  disabled={off}
-                  className={cn('shrink-0 rounded-full', app.favorite ? 'text-brand' : 'text-muted-foreground opacity-70 hover:opacity-100')}
+                  onClick={panel}
+                  aria-expanded={app.panel}
+                  aria-controls="now-playing"
+                  className={cn('min-w-0 truncate rounded-sm text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-ring', !c && 'text-muted-foreground')}
                 >
-                  <Star className="size-3.5" fill={app.favorite ? 'currentColor' : 'none'} strokeWidth={app.favorite ? 0 : 2} />
+                  {c ? c.title : 'Not Playing'}
+                </button>
+                {app.favorite !== null && (
+                  <button
+                    type="button"
+                    onClick={app.toggleFavorite}
+                    aria-label={app.favorite ? 'Undo favorite' : 'Favorite'}
+                    aria-pressed={app.favorite}
+                    disabled={off}
+                    className={cn('shrink-0 rounded-full', app.favorite ? 'text-brand' : 'text-muted-foreground opacity-70 hover:opacity-100')}
+                  >
+                    <Star className="size-3.5" fill={app.favorite ? 'currentColor' : 'none'} strokeWidth={app.favorite ? 0 : 2} />
+                  </button>
+                )}
+              </div>
+              {c && (
+                <button type="button" onClick={panel} tabIndex={-1} className="block max-w-full truncate text-xs text-muted-foreground">
+                  {[c.artist, c.album].filter(Boolean).join(' — ')}
                 </button>
               )}
             </div>
-            {c && (
-              <button type="button" onClick={panel} tabIndex={-1} className="block max-w-full truncate text-xs text-muted-foreground">
-                {[c.artist, c.album].filter(Boolean).join(' — ')}
-              </button>
-            )}
+            {/* above the line, at the song's end, as in the Music app */}
+            <button type="button" className="lg-toolbar-item h-8 min-w-8 shrink-0 p-0" aria-label="More" aria-haspopup="menu" onClick={openMenu}>
+              <Ellipsis />
+            </button>
           </div>
-          {c && <ProgressLine />}
+          {c && <ProgressLine onActive={setScrub} />}
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5">
-          <button type="button" className="lg-toolbar-item h-8 min-w-8 p-0" aria-label="More" aria-haspopup="menu" onClick={openMenu}>
-            <Ellipsis />
-          </button>
-          <Flat label={`Lyrics${missing}`} disabled>
-            <MessageSquareQuote />
-          </Flat>
           <Flat label="Queue" pressed={app.route.view === 'queue'} onClick={() => app.go({ view: 'queue' })}>
             <ListMusic />
           </Flat>
-          <Flat label={`Volume${missing}`} disabled>
-            <Volume2 />
-          </Flat>
+          {/* the slider opens beside the speaker while either is pointed at or holds focus */}
+          <div className="group/vol flex items-center">
+            <div className="w-0 overflow-hidden opacity-0 transition-[width,opacity] duration-200 group-focus-within/vol:w-24 group-focus-within/vol:opacity-100 group-hover/vol:w-24 group-hover/vol:opacity-100">
+              <VolumeSlider ref={volume} className="mx-2 w-20" />
+            </div>
+            <Flat label="Volume" disabled={off || c?.volume === undefined} onClick={() => volume.current?.focus()}>
+              <VolumeIcon />
+            </Flat>
+          </div>
         </div>
       </ContextMenu>
     </Glass>
@@ -210,7 +307,7 @@ function NowPlayingBody({ controls }: { controls?: ReactNode }) {
   const lists = app.known ? playlistItems(app, app.known) : []
   return (
     <div className="flex flex-col gap-4">
-      {c ? (
+      {c && app.art ? (
         // iTunes artwork is cross-origin; CORS keeps it readable for Glisse's backdrop
         <img data-glisse-backdrop="" crossOrigin="anonymous" src={app.art} alt="" className="aspect-square w-full rounded-xl shadow-[0_12px_32px_rgb(0_0_0/0.3)]" />
       ) : (
@@ -242,7 +339,7 @@ function NowPlayingBody({ controls }: { controls?: ReactNode }) {
       <section className="rounded-xl bg-foreground/[0.055] p-4" aria-labelledby="up-next">
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <h3 id="up-next" className="text-[13px] font-bold">
-            Up Next <span className="font-normal text-muted-foreground">(from Comekt)</span>
+            Up Next
           </h3>
           <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => app.go({ view: 'queue' })}>
             Open Queue
@@ -261,7 +358,7 @@ function NowPlayingBody({ controls }: { controls?: ReactNode }) {
             ))}
           </ol>
         ) : (
-          <p className="py-2 text-xs text-muted-foreground">Nothing queued from Comekt. The Music app’s own Up Next isn’t visible to Comekt.</p>
+          <p className="py-2 text-xs text-muted-foreground">Nothing queued. The Music app’s own Up Next isn’t visible to Comekt.</p>
         )}
         {app.queue.length > 3 && <p className="pt-1 text-xs text-muted-foreground">and {app.queue.length - 3} more</p>}
       </section>
@@ -269,22 +366,27 @@ function NowPlayingBody({ controls }: { controls?: ReactNode }) {
   )
 }
 
-const PANEL = 340
-
 /** The right-hand column the capsule's artwork or title opens, as Spotify's Now Playing view; the content narrows beside it. */
 export function NowPlayingPanel() {
   const app = useApp()
+  const size = useWidth('comektPanel', 340, 280, 520)
+  const [resizing, setResizing] = useState(false)
   return (
     <aside
       id="now-playing"
       aria-label="Now Playing"
       inert={!app.panel}
-      className={cn('h-svh shrink-0 overflow-hidden bg-sidebar transition-[width] duration-300 ease-out motion-reduce:transition-none', app.panel && 'border-l border-border')}
-      style={{ width: app.panel ? PANEL : 0 }}
+      className={cn(
+        'relative h-svh shrink-0 overflow-hidden bg-sidebar transition-[width] duration-300 ease-out motion-reduce:transition-none',
+        resizing && 'transition-none',
+        app.panel && 'border-l border-border',
+      )}
+      style={{ width: app.panel ? size.width : 0 }}
     >
-      <div className="flex h-full flex-col" style={{ width: PANEL }}>
+      {app.panel && <Resizer label="Now Playing width" edge="start" size={size} onResizing={setResizing} />}
+      <div className="flex h-full flex-col" style={{ width: size.width }}>
         <header className="flex h-[60px] shrink-0 items-center gap-2 pr-3 pl-5">
-          <h2 className="min-w-0 flex-1 truncate text-[15px] font-bold">{app.context?.name ?? 'Now Playing'}</h2>
+          <h2 className="min-w-0 flex-1 truncate text-[15px] font-bold">Now Playing</h2>
           <Tip label="Close">
             <Button size="sm" icon={<X />} aria-label="Close Now Playing" onClick={() => app.setPanel(false)} />
           </Tip>
@@ -297,8 +399,11 @@ export function NowPlayingPanel() {
   )
 }
 
-/** The sheet's scrubber: neutral, as in the Music app, so red stays for actions. It seeks where the drag ends. */
-function Scrubber() {
+/**
+ * The sheet's scrubber: neutral, as in the Music app, so red stays for actions. It seeks where the drag ends.
+ * `stacked` puts the times under it, as the full screen player has them.
+ */
+function Scrubber({ stacked }: { stacked?: boolean }) {
   const app = useApp()
   const position = usePosition()
   const [drag, setDrag] = useState<number | null>(null)
@@ -309,20 +414,33 @@ function Scrubber() {
     app.seek(drag)
     setDrag(null)
   }
+  const slider = (
+    <Slider
+      aria-label="Position"
+      className="flex-1"
+      min={0}
+      max={d}
+      value={shown}
+      disabled={app.offline || !d}
+      onValueChange={setDrag}
+      onPointerUp={commit}
+      onKeyUp={commit}
+    />
+  )
+  if (stacked)
+    return (
+      <div className={cn('flex w-full flex-col gap-1.5 text-xs', neutral)}>
+        {slider}
+        <div className="flex justify-between">
+          <span>{fmt(shown)}</span>
+          <span>-{fmt(d - shown)}</span>
+        </div>
+      </div>
+    )
   return (
-    <div className="flex w-full items-center gap-2.5 text-[11px] tabular-nums text-muted-foreground [--lg-fill:color-mix(in_srgb,currentColor_70%,transparent)]">
+    <div className={cn('flex w-full items-center gap-2.5 text-[11px]', neutral)}>
       <span className="w-9 text-right">{fmt(shown)}</span>
-      <Slider
-        aria-label="Position"
-        className="flex-1"
-        min={0}
-        max={d}
-        value={shown}
-        disabled={app.offline || !d}
-        onValueChange={setDrag}
-        onPointerUp={commit}
-        onKeyUp={commit}
-      />
+      {slider}
       <span className="w-9">-{fmt(d - shown)}</span>
     </div>
   )
@@ -388,10 +506,157 @@ export function NowPlayingSheet({ open, onOpenChange }: { open: boolean; onOpenC
             <div className="flex flex-col gap-4 pb-2">
               <Scrubber />
               <Transport />
+              <div className="flex items-center gap-3 text-muted-foreground">
+                <Volume className="size-4 shrink-0" aria-hidden />
+                <VolumeSlider className="min-w-0 flex-1" />
+                <Volume2 className="size-4 shrink-0" aria-hidden />
+              </div>
             </div>
           }
         />
       </div>
     </Sheet>
+  )
+}
+
+/**
+ * The Music app's full screen player, opened from the capsule's cover: the cover on a blur of its own colours, the
+ * controls under it, and Comekt's Up Next beside it. Lyrics, picture in picture and AutoMix stay out: the phone
+ * shares none of them.
+ */
+export function FullPlayer({ onClose }: { onClose: () => void }) {
+  const app = useApp()
+  const c = app.playing
+  const off = app.offline
+  const [root, setRoot] = useState<HTMLDivElement | null>(null)
+  const [queue, setQueue] = useState(true)
+  useEffect(() => root?.focus(), [root])
+  useEffect(() => {
+    // Escape in an open menu comes from the menu's own layer, outside this one, and closes only the menu
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const t = e.target as Node
+      if (e.key === 'Escape' && (t === document.body || root?.contains(t))) onClose()
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [root, onClose])
+  return (
+    // its tooltips open inside it, in its dark theme
+    <TooltipLayer value={root}>
+      <div
+        ref={setRoot}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Full Screen Player"
+        tabIndex={-1}
+        data-theme="dark"
+        className="fixed inset-0 z-50 overflow-hidden bg-black text-foreground outline-none animate-in fade-in duration-300 motion-reduce:animate-none"
+      >
+        {/* the cover, blurred past recognition, tints the player as the Music app's does */}
+        {app.art && <img src={app.art} alt="" aria-hidden className="absolute inset-0 size-full scale-125 object-cover opacity-80 blur-3xl saturate-150" />}
+        <div className="absolute inset-0 bg-black/40" />
+
+        <div className={cn('relative grid h-full', queue && 'lg:grid-cols-2')}>
+          <div className="flex min-h-0 items-center justify-center px-12 py-20">
+            <div className="flex w-[min(100%,46svh)] flex-col">
+              {c && app.art ? (
+                <img
+                  src={app.art}
+                  alt=""
+                  className="aspect-square w-full rounded-xl shadow-[0_24px_60px_rgb(0_0_0/0.45)] animate-in zoom-in-95 duration-500 ease-out motion-reduce:animate-none"
+                />
+              ) : (
+                <Art className="aspect-square w-full rounded-xl" />
+              )}
+              <div className="mt-[5svh] flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className={cn('truncate text-xl font-bold tracking-tight', !c && 'text-muted-foreground')}>{c ? c.title : 'Not Playing'}</div>
+                  {c && <div className="truncate text-lg text-foreground/70">{[c.artist, c.album].filter(Boolean).join(' — ')}</div>}
+                </div>
+                {app.favorite !== null && (
+                  <Tip label={app.favorite ? 'Undo Favorite' : 'Favorite'}>
+                    <Button
+                      icon={<Star fill={app.favorite ? 'currentColor' : 'none'} />}
+                      tint={app.favorite ? 'var(--brand-text)' : undefined}
+                      aria-label="Favorite"
+                      aria-pressed={app.favorite}
+                      disabled={off}
+                      onClick={app.toggleFavorite}
+                    />
+                  </Tip>
+                )}
+                {c && <Menu aria-label="More" items={playerMenu(app)} align="end" />}
+              </div>
+              <div className="mt-5">
+                <Scrubber stacked />
+              </div>
+              <div className="mt-4 flex items-center justify-between">
+                <Flat label={`Shuffle${missing}`} disabled>
+                  <Shuffle className="size-5 opacity-60" />
+                </Flat>
+                <Flat label="Previous" keys={[mod, '←']} disabled={off} onClick={app.previous} className="h-12 min-w-12">
+                  <Back className="size-8" />
+                </Flat>
+                <Flat label={c?.playing ? 'Pause' : 'Play'} keys={['Space']} disabled={off} onClick={app.toggle} className="h-14 min-w-14 rounded-full">
+                  {c?.playing ? <PauseFill className="size-11" /> : <PlayFill className="size-11" />}
+                </Flat>
+                <Flat label="Next" keys={[mod, '→']} disabled={off} onClick={app.next} className="h-12 min-w-12">
+                  <Forward className="size-8" />
+                </Flat>
+                <Flat label={`Repeat${missing}`} disabled>
+                  <Repeat className="size-5 opacity-60" />
+                </Flat>
+              </div>
+            </div>
+          </div>
+
+          {queue && (
+            <section aria-labelledby="full-up-next" className="flex min-h-0 flex-col py-24 pr-12 pl-4 max-lg:hidden">
+              <header className="border-b border-foreground/15 px-3 pb-3">
+                <h2 id="full-up-next" className="text-[17px] font-bold">
+                  Up Next
+                </h2>
+                <p className="text-[13px] text-foreground/60">Queued from Comekt</p>
+              </header>
+              {app.queue.length ? (
+                <ol className="min-h-0 flex-1 overflow-y-auto py-1">
+                  {app.queue.map((s, i) => (
+                    <li key={`${s.id}-${i}`} className="flex h-16 items-center gap-3 px-3">
+                      <SongCover song={s} className="size-11 rounded-[5px]" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[15px]">{s.title}</div>
+                        <div className="truncate text-[13px] text-foreground/60">{[s.artist, s.album].filter(Boolean).join(' — ')}</div>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <Empty icon={<ListEnd />}>Nothing queued from Comekt yet.</Empty>
+              )}
+            </section>
+          )}
+        </div>
+
+        <Tip label="Close" keys={['Esc']}>
+          <Button className="absolute top-4 left-4" icon={<X />} aria-label="Close Full Screen Player" onClick={onClose} />
+        </Tip>
+        <Glass className="absolute top-4 right-4 flex h-11 w-56 items-center gap-3 rounded-full pr-4 pl-5">
+          <VolumeSlider className="min-w-0 flex-1" />
+          <VolumeIcon className="size-5 shrink-0" />
+        </Glass>
+        <Tip label={queue ? 'Hide Up Next' : 'Show Up Next'}>
+          <Button
+            // on, a light disc with a dark icon, as the Music app's toggles
+            className={cn('absolute right-4 bottom-4 max-lg:hidden', queue && 'text-black')}
+            variant={queue ? 'filled' : 'glass'}
+            tint={queue ? 'rgb(255 255 255 / 0.85)' : undefined}
+            icon={<ListMusic />}
+            aria-label="Up Next"
+            aria-pressed={queue}
+            onClick={() => setQueue(!queue)}
+          />
+        </Tip>
+      </div>
+    </TooltipLayer>
   )
 }
